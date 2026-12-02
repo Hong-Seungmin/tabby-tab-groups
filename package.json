@@ -1,28 +1,50 @@
 {
   "name": "tabby-tab-groups",
-  "version": "0.0.1-poc",
-  "description": "Save, restore and organize Tabby tabs as groups (PoC)",
+  "version": "0.1.0",
+  "description": "Tabby plugin: restore your last session exactly as you left it, and open saved tab groups in one click (standby tabs connect only when activated)",
   "keywords": [
-    "tabby-plugin"
+    "tabby-plugin",
+    "tabby",
+    "tabs",
+    "tab-groups",
+    "session",
+    "restore",
+    "workspace",
+    "ssh"
   ],
   "main": "dist/index.js",
+  "typings": "dist/index.d.ts",
   "tabby-plugin": {
     "entry": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "webpack --mode production",
+    "build": "webpack --mode production && tsc -p tsconfig.types.json",
     "watch": "webpack --mode development --watch",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "check:templates": "node tools/check/templates.js",
+    "check": "npm run typecheck && npm run check:templates && npm run build",
+    "prepublishOnly": "npm run check"
   },
-  "author": "smhong",
+  "author": "smhong <globalsh1@gmail.com>",
   "license": "MIT",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hong-Seungmin/tabby-tab-groups.git"
+  },
+  "homepage": "https://github.com/Hong-Seungmin/tabby-tab-groups#readme",
+  "bugs": {
+    "url": "https://github.com/Hong-Seungmin/tabby-tab-groups/issues"
+  },
   "devDependencies": {
     "@angular/animations": "^15.2.10",
     "@angular/common": "^15.2.10",
+    "@angular/compiler": "^15.2.10",
     "@angular/core": "^15.2.10",
     "@angular/forms": "^15.2.10",
     "@angular/platform-browser": "^15.2.10",
