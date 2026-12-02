@@ -69,23 +69,23 @@ export function tokenForProfile (profile: any): any {
     }
 }
 
-/** 같은 원소 집합에서 한 원소만 이동했을 때 그 원소를 찾는다 */
-export function findMovedItem<T> (before: T[], after: T[]): T | null {
+/**
+ * 같은 원소 집합에서 한 원소만 이동했을 때, 그 이동으로 설명되는 후보를 모두 찾는다.
+ * 이웃한 두 탭이 자리를 바꾼 경우("X가 왼쪽으로"와 "A가 오른쪽으로"가 같은 결과)처럼 후보가 여럿일 수 있다.
+ */
+export function findMovedCandidates<T> (before: T[], after: T[]): T[] {
     if (before.length !== after.length || before.length < 2) {
-        return null
+        return []
     }
     if (!before.every(x => after.includes(x))) {
-        return null
+        return []
     }
     if (before.every((x, i) => after[i] === x)) {
-        return null
+        return []
     }
-    for (const candidate of before) {
+    return before.filter(candidate => {
         const b = before.filter(x => x !== candidate)
         const a = after.filter(x => x !== candidate)
-        if (b.every((x, i) => a[i] === x)) {
-            return candidate
-        }
-    }
-    return null
+        return b.every((x, i) => a[i] === x)
+    })
 }

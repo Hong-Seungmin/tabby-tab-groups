@@ -1,7 +1,7 @@
 import { Injectable, NgZone } from '@angular/core'
 import { AppService, ConfigService, HotkeysService } from 'tabby-core'
 import { TabGroupsCommandProvider } from '../providers/commands.provider'
-import { HOTKEY_MENU, HOTKEY_SAVE_ALL, HOTKEY_SAVE_GROUP, SLOT_COUNT, hotkeySlot } from '../providers/hotkeys.provider'
+import { HOTKEY_MENU, HOTKEY_SAVE_ALL, HOTKEY_SAVE_GROUP, HOTKEY_TOGGLE_COLLAPSE, SLOT_COUNT, hotkeySlot } from '../providers/hotkeys.provider'
 import { GroupActionsService } from './groupActions.service'
 import { GroupTransferService } from './groupTransfer.service'
 import { ContributorsService } from './contributors.service'
@@ -65,6 +65,11 @@ export class TabGroupsService {
             this.actions.saveWithPrompt('all')
         } else if (id === HOTKEY_SAVE_GROUP) {
             this.actions.saveWithPrompt('current-group')
+        } else if (id === HOTKEY_TOGGLE_COLLAPSE) {
+            const g = this.app.activeTab ? this.runtime.groupOf(this.app.activeTab) : null
+            if (g) {
+                this.runtime.toggleCollapsed(g.instanceId)
+            }
         } else {
             for (let n = 1; n <= SLOT_COUNT; n++) {
                 if (id === hotkeySlot(n)) {

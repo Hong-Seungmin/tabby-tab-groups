@@ -39,6 +39,10 @@ export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
                         },
                     },
                     {
+                        label: group.collapsed ? '그룹 펼치기' : '그룹 접기',
+                        click: () => this.runtime.toggleCollapsed(group.instanceId),
+                    },
+                    {
                         label: '그룹 이름 변경…',
                         click: async () => {
                             const name = await this.actions.prompt('그룹 이름', group.name)

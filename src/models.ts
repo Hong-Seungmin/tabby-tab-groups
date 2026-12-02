@@ -31,6 +31,8 @@ export interface OpenGroup {
     savedGroupId: string | null
     name: string
     color: string
+    /** 접힌 그룹: 첫 탭(이름표)만 보이고 나머지 탭은 숨긴다 */
+    collapsed?: boolean
 }
 
 /** 마지막 세션 스냅샷 */
