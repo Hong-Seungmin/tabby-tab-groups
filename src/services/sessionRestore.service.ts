@@ -1,17 +1,30 @@
 import { Injectable } from '@angular/core'
 import { debounceTime } from 'rxjs/operators'
 import { AppService, ConfigService, NotificationsService, SelectorService } from 'tabby-core'
-import { ConnectMode, LastSession, TabGroupsConfig } from '../models'
+import { ConnectMode, LastSession, TabKitConfig } from '../models'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
-import { TabGroupsLogService } from './log.service'
+import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 
-const LAST_SESSION_KEY = 'tabGroups.lastSession'
-const LAST_SESSION_HISTORY_KEY = 'tabGroups.lastSessionHistory'
+const LAST_SESSION_KEY = 'tabkit.lastSession'
+const LAST_SESSION_HISTORY_KEY = 'tabkit.lastSessionHistory'
 const HISTORY_SIZE = 5
+
+/** 2026-12-02 13:45 */
+export function formatTime (iso: string): string {
+    const d = new Date(iso)
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** 세션 기록 중복 판단용: 탭 구성(종류·프로필·이름)과 그룹 이름 */
+function sessionSignature (session: LastSession): string {
+    const groupName = (id: string | null) => session.groups.find(g => g.instanceId === id)?.name ?? ''
+    return session.tabs.map(t => matchKey(t.token) + '@' + groupName(t.group)).join('|')
+}
 
 /** 내장 복원 탭과 마지막 세션 탭을 맞춰 보기 위한 키: 탭 종류·프로필 id·이름 (분할 탭은 안쪽 pane까지) */
 function matchKey (token: any, loose = false): string {
@@ -40,12 +53,12 @@ export class SessionRestoreService {
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
         private opener: GroupOpenerService,
-        private logger: TabGroupsLogService,
+        private logger: TabKitLogService,
         private tabOrder: TabOrderService,
     ) { }
 
-    private get cfg (): TabGroupsConfig {
-        return this.config.store.tabGroups
+    private get cfg (): TabKitConfig {
+        return this.config.store.tabkit
     }
 
     /** 시작 처리가 끝나기 전에는 자동 저장으로 마지막 세션을 덮어쓰지 않는다 */
@@ -53,7 +66,7 @@ export class SessionRestoreService {
     /** 시작 시점의 마지막 세션 (Tabby 내장 복원이 탭을 여는 동안 덮어써지기 전에 읽어 둔다) */
     private startupSession: LastSession | null = null
 
-    init (): void {
+    init (ready: Promise<unknown> = Promise.resolve()): void {
         this.startupSession = this.readSession(window.localStorage[LAST_SESSION_KEY])
         this.app.tabsChanged$.pipe(debounceTime(1500)).subscribe(() => {
             if (this.startupDone) {
@@ -62,6 +75,7 @@ export class SessionRestoreService {
         })
         this.config.ready$.toPromise().then(() => setTimeout(async () => {
             try {
+                await ready
                 await this.onStartup()
             } finally {
                 this.startupDone = true
@@ -73,11 +87,9 @@ export class SessionRestoreService {
         const action = this.cfg.startupAction ?? 'restore'
         this.logger.log('startup', { recoverTabs: this.config.store.recoverTabs, action })
         if (this.config.store.recoverTabs) {
-            // Tabby 내장 복원이 탭을 연다. Tab Groups는 탭을 다시 열지 않고(두 번 열림 방지) 그룹만 되살린다.
+            // Tabby 내장 복원이 탭을 연다. TabKit은 탭을 다시 열지 않고(두 번 열림 방지) 그룹만 되살린다.
+            // "시작할 때" 동작은 쓰지 않는다 (두 기능이 함께 탭을 열면 꼬인다). 설정 화면에서도 비활성화해 보여 준다
             await this.regroupAfterBuiltinRestore()
-            if (action === 'open-groups') {
-                await this.openStartupGroups()
-            }
             return
         }
         if (action === 'none') {
@@ -185,8 +197,17 @@ export class SessionRestoreService {
                 callback: () => this.opener.openGroup(s.id, 'append'),
             })
         }
-        options.push({ name: '빈 상태로 시작', weight: 20, callback: () => null })
-        await this.selector.show('Tab Groups: 무엇을 열까요?', options).catch(() => null)
+        this.listHistory().forEach((h, k) => {
+            options.push({
+                name: `이전 세션 ${formatTime(h.savedAt)}`,
+                description: `${h.tabCount}개 탭${h.groupNames.length ? ' · 그룹 ' + h.groupNames.join(', ') : ''}`,
+                group: '이전 세션',
+                weight: 10 + k,
+                callback: () => this.restoreFromHistory(k),
+            })
+        })
+        options.push({ name: '빈 상태로 시작', weight: 30, callback: () => null })
+        await this.selector.show('TabKit: 무엇을 열까요?', options).catch(() => null)
     }
 
     async saveLastSession (reason: string): Promise<void> {
@@ -210,13 +231,10 @@ export class SessionRestoreService {
         }
         const json = JSON.stringify(session)
         try {
-            const prev = window.localStorage[LAST_SESSION_KEY]
-            if (prev && reason !== 'debounced') {
-                const history: string[] = JSON.parse(window.localStorage[LAST_SESSION_HISTORY_KEY] ?? '[]')
-                history.unshift(prev)
-                window.localStorage[LAST_SESSION_HISTORY_KEY] = JSON.stringify(history.slice(0, HISTORY_SIZE))
-            }
             window.localStorage[LAST_SESSION_KEY] = json
+            if (reason === 'exit') {
+                this.pushHistory(session)
+            }
         } catch (e) {
             this.logger.log('last-session-store-failed', String(e))
         }
@@ -236,22 +254,54 @@ export class SessionRestoreService {
         return `${session.tabs.length}개 탭${names.length ? ' · 그룹 ' + names.join(', ') : ''}`
     }
 
-    listHistory (): SessionHistoryEntry[] {
-        let list: string[] = []
+    private readHistory (): LastSession[] {
         try {
-            list = JSON.parse(window.localStorage[LAST_SESSION_HISTORY_KEY] ?? '[]')
-        } catch { }
-        return list.map(raw => this.readSession(raw)).filter(Boolean).map(s => ({
-            savedAt: s!.savedAt,
-            tabCount: s!.tabs.length,
-            groupNames: s!.groups.map(g => g.name),
+            const list: string[] = JSON.parse(window.localStorage[LAST_SESSION_HISTORY_KEY] ?? '[]')
+            return list.map(raw => this.readSession(raw)).filter(Boolean) as LastSession[]
+        } catch {
+            return []
+        }
+    }
+
+    private writeHistory (list: LastSession[]): void {
+        window.localStorage[LAST_SESSION_HISTORY_KEY] = JSON.stringify(list.slice(0, HISTORY_SIZE).map(x => JSON.stringify(x)))
+    }
+
+    /**
+     * 종료 시점의 세션을 기록에 넣는다. 같은 상태(탭 구성·그룹)의 기록이 이미 있으면
+     * 새로 쌓지 않고 그 기록을 최신 내용·시각으로 바꿔 맨 위로 올린다.
+     */
+    private pushHistory (session: LastSession): void {
+        // 같은 상태는 하나만 남긴다 (새 기록이 맨 위)
+        const seen = new Set<string>()
+        const list = [session, ...this.readHistory()].filter(x => {
+            const sig = sessionSignature(x)
+            if (seen.has(sig)) {
+                return false
+            }
+            seen.add(sig)
+            return true
+        })
+        this.writeHistory(list)
+    }
+
+    listHistory (): SessionHistoryEntry[] {
+        return this.readHistory().map(s => ({
+            savedAt: s.savedAt,
+            tabCount: s.tabs.length,
+            groupNames: [...new Set(s.groups.map(g => g.name))],
         }))
+    }
+
+    removeHistory (index: number): void {
+        const list = this.readHistory()
+        list.splice(index, 1)
+        this.writeHistory(list)
     }
 
     /** 기록에 있는 세션을 지금 탭 뒤에 연다 */
     async restoreFromHistory (index: number): Promise<void> {
-        const list: string[] = JSON.parse(window.localStorage[LAST_SESSION_HISTORY_KEY] ?? '[]')
-        const session = this.readSession(list[index])
+        const session = this.readHistory()[index]
         if (session) {
             await this.openSession(session)
         }

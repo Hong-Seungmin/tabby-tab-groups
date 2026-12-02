@@ -32,7 +32,13 @@
       const rects = await ev("[...document.querySelectorAll('app-root .tabs > tab-header')].map(h => { const b = h.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })")
       const f = rects[a.drag.from], t = rects[a.drag.to]
       if (!f || !t) { console.log('DRAG TARGET NOT FOUND', a.drag.from, a.drag.to); continue }
-      const sx = f[0] + f[2] / 2, sy = f[1] + f[3] / 2
+      let sx = f[0] + f[2] / 2, sy = f[1] + f[3] / 2
+      if (a.drag.byChip) {
+        // 그룹 이름표를 잡고 끈다
+        const c = await ev(`(() => { const h = document.querySelectorAll('app-root .tabs > tab-header')[${a.drag.from}]; const chip = h && h.querySelector('.tg-chip'); if (!chip) return null; const b = chip.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
+        if (!c) { console.log('CHIP NOT FOUND', a.drag.from); continue }
+        sx = c[0]; sy = c[1]
+      }
       const tx = a.drag.side === 'after' ? t[0] + t[2] * 0.85 : t[0] + t[2] * 0.15
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy })
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sx, y: sy, button: 'left', clickCount: 1 })

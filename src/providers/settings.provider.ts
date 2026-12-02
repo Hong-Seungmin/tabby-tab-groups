@@ -1,16 +1,16 @@
 import { Injectable } from '@angular/core'
 import { SettingsTabProvider } from 'tabby-settings'
-import { GroupManagerComponent } from '../components/groupManager.component'
+import { TabKitSettingsComponent } from '../components/settings.component'
 
-/** Settings → Tab Groups (F4 그룹 관리) */
+/** Settings → TabKit (일반 / 탭 그룹) */
 @Injectable()
-export class TabGroupsSettingsTabProvider extends SettingsTabProvider {
-    id = 'tab-groups'
+export class TabKitSettingsTabProvider extends SettingsTabProvider {
+    id = 'tabkit'
     /** Font Awesome 아이콘 이름 */
     icon = 'layer-group'
-    title = 'Tab Groups'
+    title = 'TabKit'
 
     getComponentType (): any {
-        return GroupManagerComponent
+        return TabKitSettingsComponent
     }
 }

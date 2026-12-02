@@ -5,6 +5,7 @@ import { OpenMode, SaveScope, SavedGroup } from '../models'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
+import { SessionRestoreService, formatTime } from './sessionRestore.service'
 
 /**
  * 사용자 동작 (F2 그룹으로 저장, F3 그룹 열기, F5 실행 진입점).
@@ -19,6 +20,7 @@ export class GroupActionsService {
         private store: GroupStoreService,
         private runtime: GroupRuntimeService,
         private opener: GroupOpenerService,
+        private sessionRestore: SessionRestoreService,
     ) { }
 
     /** 즐겨찾기 → 최근 사용 → 목록 순서 */
@@ -31,7 +33,7 @@ export class GroupActionsService {
         )
     }
 
-    /** 툴바 버튼·단축키로 여는 빠른 선택 창 */
+    /** 툴바 버튼·단축키로 여는 빠른 선택 창: 그룹 열기 / 이전 세션 열기 (저장은 우클릭 메뉴·명령 팔레트에서) */
     async showMenu (): Promise<void> {
         const options: SelectorOption<void>[] = this.sortedSaved().map(s => {
             const slot = this.store.saved.indexOf(s) + 1
@@ -50,32 +52,20 @@ export class GroupActionsService {
                 callback: () => this.open(s.id),
             }
         })
-        options.push(...this.saveOptions())
-        await this.selector.show('Tab Groups', options).catch(() => null)
-    }
-
-    saveOptions (): SelectorOption<void>[] {
-        const options: SelectorOption<void>[] = [{
-            name: '모든 탭을 그룹으로 저장…',
-            group: '저장',
-            weight: 10,
-            callback: () => this.saveWithPrompt('all'),
-        }, {
-            name: '현재 탭을 그룹으로 저장…',
-            group: '저장',
-            weight: 11,
-            callback: () => this.saveWithPrompt('current-tab'),
-        }]
-        const current = this.app.activeTab ? this.runtime.groupOf(this.app.activeTab) : null
-        if (current) {
+        // 이전 세션 열기: 종료 시점 기록 (최신순). 지금 탭 뒤에 추가로 연다
+        this.sessionRestore.listHistory().forEach((h, k) => {
             options.push({
-                name: `현재 그룹 "${current.name}" 저장`,
-                group: '저장',
-                weight: 9,
-                callback: () => this.saveWithPrompt('current-group'),
+                name: `이전 세션 ${formatTime(h.savedAt)}`,
+                description: `${h.tabCount}개 탭${h.groupNames.length ? ' · 그룹 ' + h.groupNames.join(', ') : ''}`,
+                group: '이전 세션 열기',
+                weight: 10 + k,
+                callback: () => this.sessionRestore.restoreFromHistory(k),
             })
+        })
+        if (!options.length) {
+            options.push({ name: '저장된 그룹이나 이전 세션이 없습니다', description: '탭 우클릭 → TabKit → 새 그룹 만들기', callback: () => null })
         }
-        return options
+        await this.selector.show('TabKit', options).catch(() => null)
     }
 
     async open (savedGroupId: string, mode?: OpenMode): Promise<void> {

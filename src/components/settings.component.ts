@@ -1,0 +1,411 @@
+import { Component } from '@angular/core'
+import { AppService, ConfigService } from 'tabby-core'
+import { GroupTab, SavedGroup, TabKitConfig } from '../models'
+import { GroupActionsService } from '../services/groupActions.service'
+import { GroupRuntimeService } from '../services/groupRuntime.service'
+import { GroupStoreService } from '../services/groupStore.service'
+import { GroupTransferService } from '../services/groupTransfer.service'
+import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
+import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
+
+/**
+ * Settings → TabKit. "일반"(시작·세션)과 "탭 그룹" 탭으로 나눈다.
+ * 주의: 템플릿 안에 중괄호를 그대로 쓰면 Angular가 ICU 문법으로 해석해 Tabby 시작이 실패한다 (CI 템플릿 검사).
+ */
+@Component({
+    selector: 'tabkit-settings',
+    template: `
+<div class="tk-settings">
+    <h3 class="mb-3">TabKit</h3>
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><a class="nav-link" href="#" [class.active]="section === 'general'" (click)="$event.preventDefault(); section = 'general'">일반</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" [class.active]="section === 'groups'" (click)="$event.preventDefault(); section = 'groups'">탭 그룹</a></li>
+    </ul>
+
+    <!-- ============================== 일반 ============================== -->
+    <div *ngIf="section === 'general'">
+        <div class="alert alert-info" *ngIf="builtinRestore">
+            Tabby 기본 설정 <b>Restore terminal tabs on app start</b>(앱 시작 시 터미널 탭 복원)가 켜져 있어 탭은 Tabby가 복원합니다.
+            TabKit은 아래 "시작할 때" 동작을 쓰지 않고, 복원된 탭에 그룹만 다시 지정합니다.
+            "시작할 때" 동작을 쓰려면 Settings → Application에서 그 옵션을 끄세요.
+        </div>
+        <div class="form-line" [class.tk-disabled]="builtinRestore">
+            <div class="header">
+                <div class="title">시작할 때</div>
+                <div class="description">Tabby를 켤 때 무엇을 열지 정합니다</div>
+            </div>
+            <select class="form-control" [(ngModel)]="cfg.startupAction" (ngModelChange)="save()" [disabled]="builtinRestore">
+                <option value="restore">마지막 세션 복원</option>
+                <option value="open-groups">지정한 그룹 열기</option>
+                <option value="ask">물어보기</option>
+                <option value="none">아무것도 하지 않음</option>
+            </select>
+        </div>
+        <div class="form-line tk-startup-groups" *ngIf="cfg.startupAction === 'open-groups'" [class.tk-disabled]="builtinRestore">
+            <div class="header">
+                <div class="title">시작할 때 열 그룹</div>
+                <div class="description">켜진 그룹을 위에서부터 차례로 엽니다. ▲▼로 순서를 바꿉니다</div>
+            </div>
+            <div class="tk-list">
+                <div class="d-flex align-items-center tk-row" *ngFor="let g of startupList(); let i = index">
+                    <toggle [ngModel]="isStartupGroup(g)" (ngModelChange)="toggleStartupGroup(g)" [disabled]="builtinRestore"></toggle>
+                    <span class="tk-dot" [style.background]="g.color"></span>
+                    <span class="tk-grow">{{ g.name }}</span>
+                    <span class="text-muted tk-small" *ngIf="isStartupGroup(g)">{{ startupIndex(g) + 1 }}번째</span>
+                    <button class="btn btn-link btn-sm" [disabled]="builtinRestore || !isStartupGroup(g) || startupIndex(g) === 0" (click)="moveStartup(g, -1)" title="먼저 열기">▲</button>
+                    <button class="btn btn-link btn-sm" [disabled]="builtinRestore || !isStartupGroup(g) || startupIndex(g) === cfg.startupGroups.length - 1" (click)="moveStartup(g, 1)" title="나중에 열기">▼</button>
+                </div>
+                <span *ngIf="!store.saved.length" class="text-muted">저장된 그룹이 없습니다</span>
+            </div>
+        </div>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">마지막 세션에 화면 내용 포함</div>
+                <div class="description">
+                    끄기 전 터미널에 보이던 내용(스크롤백)을 저장해 다시 열 때 위쪽에 보여 줍니다("History restored" 표시). 실행 중이던 프로그램은 되살리지 않습니다.
+                    SSH·Telnet 등 접속 탭은 Tabby 프로필의 "Clear terminal after connection"(기본 켜짐)이 연결 직후 화면을 지우므로, 이 내용을 남기려면 그 프로필 옵션을 꺼야 합니다.
+                    저장 용량이 커질 수 있습니다
+                </div>
+            </div>
+            <toggle [(ngModel)]="cfg.keepScrollback" (ngModelChange)="save()"></toggle>
+        </div>
+
+        <h5 class="mt-4">이전 세션 기록</h5>
+        <div class="text-muted mb-2">
+            종료할 때의 탭 상태를 최근 {{ historySize }}개까지 기록합니다. 같은 상태로 다시 종료하면 새로 쌓지 않고 시각만 갱신해 맨 위로 올립니다.
+            여는 것은 툴바의 TabKit 버튼 → "이전 세션 열기" 또는 시작할 때 "물어보기"에서 합니다.
+        </div>
+        <div *ngIf="!history.length" class="text-muted">기록이 없습니다.</div>
+        <div class="d-flex align-items-center tk-row mb-1" *ngFor="let h of history; let k = index">
+            <span class="tk-mono">{{ h.savedAt | date:'yyyy-MM-dd HH:mm:ss' }}</span>
+            <span class="text-muted tk-grow">{{ h.tabCount }}개 탭 · 그룹 {{ h.groupNames.join(', ') || '없음' }}</span>
+            <button class="btn btn-link btn-sm text-danger" (click)="removeHistory(k)">제거</button>
+        </div>
+    </div>
+
+    <!-- ============================== 탭 그룹 ============================== -->
+    <div *ngIf="section === 'groups'">
+        <div class="form-line">
+            <div class="header">
+                <div class="title">종료 시 그룹 상태 저장</div>
+                <div class="description">끌 때 열린 그룹의 현재 상태를 저장된 그룹에 반영합니다. 끄면 저장된 그룹은 직접 저장한 상태로 유지됩니다</div>
+            </div>
+            <toggle [(ngModel)]="cfg.saveGroupsOnExit" (ngModelChange)="save()"></toggle>
+        </div>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">활성화할 때 연결</div>
+                <div class="description">로컬 셸을 뺀 탭(SSH·Telnet·Serial·RDP, 관리자 권한 셸 등)은 대기 탭으로 열고, 그 탭을 처음 볼 때 연결·인증합니다</div>
+            </div>
+            <toggle [(ngModel)]="cfg.connectOnActivate" (ngModelChange)="save()"></toggle>
+        </div>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">이름표로 그룹 이동</div>
+                <div class="description">탭바의 그룹 이름표를 끌면 그룹 전체가 함께 이동합니다 (이름표 클릭은 접기/펼치기)</div>
+            </div>
+            <toggle [(ngModel)]="cfg.dragGroupByHead" (ngModelChange)="save()"></toggle>
+        </div>
+
+        <h5 class="mt-4">저장된 그룹</h5>
+        <div class="text-muted mb-2">목록 순서가 단축키 슬롯 1~9 순서입니다. 단축키는 Settings → Hotkeys에서 "TabKit"으로 검색해 지정합니다. 이름·색 변경은 열려 있는 그룹에도 바로 적용됩니다.</div>
+        <div *ngIf="!store.saved.length" class="text-muted">아직 저장된 그룹이 없습니다. 탭 우클릭 → TabKit → 새 그룹 만들기로 만드세요.</div>
+
+        <div class="card mb-2" *ngFor="let g of store.saved; let i = index; trackBy: trackById">
+            <div class="card-body p-2">
+                <div class="d-flex align-items-center tk-row">
+                    <span class="tk-slot">{{ i < 9 ? i + 1 : '' }}</span>
+                    <select class="form-control tk-color" [ngModel]="g.color" (ngModelChange)="setGroupColor(g, $event)" [style.border-left]="'6px solid ' + g.color">
+                        <option *ngFor="let c of colors; let ci = index" [value]="c" [style.color]="c">● {{ colorNames[ci] }}</option>
+                    </select>
+                    <input class="form-control tk-name" [value]="g.name" (change)="renameGroup(g, $any($event.target).value)">
+                    <button class="btn btn-link" [class.text-warning]="g.favorite" (click)="patch(g, { favorite: !g.favorite })" title="즐겨찾기">{{ g.favorite ? '★' : '☆' }}</button>
+                    <select class="form-control tk-mode" [ngModel]="g.openMode || 'append'" (ngModelChange)="patch(g, { openMode: $event })" title="열기 방식">
+                        <option value="append">추가해서 열기</option>
+                        <option value="replace">교체해서 열기</option>
+                    </select>
+                    <span class="text-muted tk-small">{{ g.tabs.length }}개 탭{{ isOpen(g) ? ' · 열려 있음' : '' }}</span>
+                    <button class="btn btn-secondary btn-sm" (click)="actions.open(g.id)">열기</button>
+                    <button class="btn btn-link btn-sm" [disabled]="i === 0" (click)="move(i, -1)" title="위로">▲</button>
+                    <button class="btn btn-link btn-sm" [disabled]="i === store.saved.length - 1" (click)="move(i, 1)" title="아래로">▼</button>
+                    <button class="btn btn-link btn-sm" (click)="expanded[g.id] = !expanded[g.id]">{{ expanded[g.id] ? '접기' : '탭 편집' }}</button>
+                    <button class="btn btn-link btn-sm" (click)="duplicate(g)">복제</button>
+                    <button class="btn btn-link btn-sm text-danger" (click)="remove(g)">삭제</button>
+                </div>
+                <div *ngIf="expanded[g.id]" class="mt-2 tk-tabs">
+                    <div class="d-flex align-items-center tk-row mb-1" *ngFor="let t of g.tabs; let j = index">
+                        <span class="tk-swatch" [style.background]="t.token.tabColor || 'transparent'"></span>
+                        <input class="form-control tk-tab-title" [value]="tabTitle(t)" (change)="renameTab(g, j, $any($event.target).value)" placeholder="(자동 제목)" title="탭 이름 (비우면 Tabby 자동 제목)">
+                        <select class="form-control tk-tab-color" [ngModel]="t.token.tabColor || ''" (ngModelChange)="recolorTab(g, j, $event)" [style.color]="t.token.tabColor || null" title="탭 색">
+                            <option value="" style="color: inherit">색 없음</option>
+                            <option *ngFor="let c of colors; let ci = index" [value]="c" [style.color]="c">● {{ colorNames[ci] }}</option>
+                            <option *ngIf="t.token.tabColor && !colors.includes(t.token.tabColor)" [value]="t.token.tabColor" [style.color]="t.token.tabColor">● 사용자 지정</option>
+                        </select>
+                        <span class="text-muted tk-small">{{ describe(t) }}</span>
+                        <select class="form-control tk-connect" [ngModel]="t.connect" (ngModelChange)="patchTab(g, j, { connect: $event })" [disabled]="!needsConnect(t)">
+                            <option value="on-activate">활성화할 때 연결</option>
+                            <option value="immediate">바로 열기</option>
+                        </select>
+                        <button class="btn btn-link btn-sm" [disabled]="j === 0" (click)="moveTab(g, j, -1)">▲</button>
+                        <button class="btn btn-link btn-sm" [disabled]="j === g.tabs.length - 1" (click)="moveTab(g, j, 1)">▼</button>
+                        <button class="btn btn-link btn-sm text-danger" (click)="removeTab(g, j)">빼기</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h5 class="mt-4">가져오기 · 내보내기</h5>
+        <div class="text-muted mb-2">저장된 그룹을 JSON으로 주고받습니다. 비밀번호는 들어가지 않습니다. 직접 작성할 때는 탭마다 <code>{{ profileExample }}</code>만 적어도 됩니다.</div>
+        <div class="d-flex tk-row mb-2">
+            <button class="btn btn-secondary btn-sm" (click)="transfer.exportToFile()">파일로 내보내기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.copyToClipboard()">클립보드로 복사</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromFile()">파일에서 가져오기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromClipboard()">클립보드에서 가져오기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.createFromProfileGroup()">프로필 그룹으로 만들기</button>
+        </div>
+    </div>
+</div>
+    `,
+    styles: [`
+        .tk-row { gap: 6px; flex-wrap: wrap }
+        .tk-grow { flex: 1 1 auto }
+        .tk-small { font-size: 12px }
+        .tk-mono { font-family: monospace }
+        .tk-slot { width: 18px; text-align: center; font-weight: bold; opacity: .7 }
+        .tk-color { width: 120px }
+        .tk-name { flex: 1 1 180px; min-width: 140px }
+        .tk-mode { width: 150px }
+        .tk-connect { width: 170px }
+        .tk-tabs { padding-left: 24px }
+        .tk-tab-title { flex: 1 1 200px }
+        .tk-tab-color { width: 150px }
+        .tk-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }
+        .tk-dot { width: 10px; height: 10px; border-radius: 50% }
+        .tk-list { display: flex; flex-direction: column; min-width: 320px }
+        .tk-disabled { opacity: .55 }
+    `],
+})
+export class TabKitSettingsComponent {
+    section: 'general' | 'groups' = 'general'
+    colors = GROUP_COLORS
+    colorNames = GROUP_COLOR_NAMES
+    profileExample = '{"profile": "프로필 이름"}'
+    expanded: Record<string, boolean> = {}
+    history: SessionHistoryEntry[] = []
+    historySize = 5
+
+    constructor (
+        public store: GroupStoreService,
+        public actions: GroupActionsService,
+        public transfer: GroupTransferService,
+        private runtime: GroupRuntimeService,
+        private app: AppService,
+        private config: ConfigService,
+        private sessionRestore: SessionRestoreService,
+    ) {
+        this.history = this.sessionRestore.listHistory()
+    }
+
+    get cfg (): TabKitConfig {
+        return this.config.store.tabkit
+    }
+
+    /** Tabby 기본 "Restore terminal tabs on app start"가 켜져 있으면 TabKit 시작 동작은 쓰지 않는다 */
+    get builtinRestore (): boolean {
+        return !!this.config.store.recoverTabs
+    }
+
+    trackById (_: number, g: SavedGroup): string {
+        return g.id
+    }
+
+    save (): void {
+        this.config.save()
+    }
+
+    // ------------------------------------------------------- 시작할 때 열 그룹
+
+    /** 켜진 그룹(여는 순서대로) 다음에 꺼진 그룹 */
+    startupList (): SavedGroup[] {
+        const ids = this.cfg.startupGroups ?? []
+        const on = ids.map(id => this.store.find(id)).filter(Boolean) as SavedGroup[]
+        return [...on, ...this.store.saved.filter(g => !ids.includes(g.id))]
+    }
+
+    isStartupGroup (g: SavedGroup): boolean {
+        return (this.cfg.startupGroups ?? []).includes(g.id)
+    }
+
+    startupIndex (g: SavedGroup): number {
+        return (this.cfg.startupGroups ?? []).indexOf(g.id)
+    }
+
+    toggleStartupGroup (g: SavedGroup): void {
+        const list = (this.cfg.startupGroups ?? []).filter(id => this.store.find(id))
+        this.cfg.startupGroups = list.includes(g.id) ? list.filter(x => x !== g.id) : [...list, g.id]
+        this.save()
+    }
+
+    moveStartup (g: SavedGroup, delta: number): void {
+        const list = [...this.cfg.startupGroups ?? []]
+        const i = list.indexOf(g.id)
+        if (i < 0 || i + delta < 0 || i + delta >= list.length) {
+            return
+        }
+        list.splice(i, 1)
+        list.splice(i + delta, 0, g.id)
+        this.cfg.startupGroups = list
+        this.save()
+    }
+
+    // ------------------------------------------------------------ 세션 기록
+
+    removeHistory (k: number): void {
+        this.sessionRestore.removeHistory(k)
+        this.history = this.sessionRestore.listHistory()
+    }
+
+    // ------------------------------------------------------------ 저장된 그룹
+
+    isOpen (g: SavedGroup): boolean {
+        return !!this.openGroupFor(g)
+    }
+
+    /** 이 저장된 그룹이 지금 열려 있으면 그 열린 그룹 */
+    private openGroupFor (g: SavedGroup) {
+        return [...this.runtime.groups.values()].find(x => x.savedGroupId === g.id && this.runtime.groupMembers(x.instanceId).length > 0)
+    }
+
+    /** 열린 그룹의 탭이 저장된 그룹과 같은 구성일 때만 탭 단위로 적용한다 (순서가 어긋나면 엉뚱한 탭이 바뀌므로) */
+    private openTabFor (g: SavedGroup, j: number): any {
+        const open = this.openGroupFor(g)
+        if (!open) {
+            return null
+        }
+        const members = this.runtime.groupMembers(open.instanceId)
+        return members.length === g.tabs.length ? members[j] : null
+    }
+
+    patch (g: SavedGroup, patch: Partial<SavedGroup>): void {
+        this.store.update(g.id, patch)
+    }
+
+    setGroupColor (g: SavedGroup, color: string): void {
+        this.store.update(g.id, { color })
+        const open = this.openGroupFor(g)
+        if (open) {
+            this.runtime.recolor(open.instanceId, color)
+        }
+    }
+
+    renameGroup (g: SavedGroup, name: string): void {
+        name = name.trim()
+        if (!name || name === g.name) {
+            return
+        }
+        this.store.update(g.id, { name })
+        const open = this.openGroupFor(g)
+        if (open) {
+            this.runtime.rename(open.instanceId, name)
+        }
+    }
+
+    move (i: number, delta: number): void {
+        const list = [...this.store.saved]
+        const [item] = list.splice(i, 1)
+        list.splice(i + delta, 0, item)
+        this.store.replaceAll(list)
+    }
+
+    duplicate (g: SavedGroup): void {
+        const copy: SavedGroup = JSON.parse(JSON.stringify(g))
+        copy.id = uid()
+        copy.name = `${g.name} 복사본`
+        copy.createdAt = copy.updatedAt = new Date().toISOString()
+        delete copy.lastUsedAt
+        const list = [...this.store.saved]
+        list.splice(list.indexOf(g) + 1, 0, copy)
+        this.store.replaceAll(list)
+    }
+
+    async remove (g: SavedGroup): Promise<void> {
+        await this.actions.confirmRemove(g)
+    }
+
+    tabTitle (t: GroupTab): string {
+        return t.token.tabCustomTitle || ''
+    }
+
+    describe (t: GroupTab): string {
+        const kinds = new Set<string>()
+        const walk = (tok: any) => {
+            if (tok?.profile) {
+                kinds.add(`${tok.type.replace(/^app:|-tab$/g, '')}: ${tok.profile.name ?? ''}`)
+            }
+            ;(tok?.children ?? []).forEach(walk)
+        }
+        walk(t.token)
+        const list = [...kinds]
+        return list.length > 1 ? `분할 ${list.length}개 (${list.join(', ')})` : list[0] ?? t.token.type
+    }
+
+    needsConnect (t: GroupTab): boolean {
+        return needsStandby(t.token)
+    }
+
+    private editTabs (g: SavedGroup, fn: (tabs: GroupTab[]) => GroupTab[]): void {
+        const tabs = fn(JSON.parse(JSON.stringify(g.tabs)))
+        const activeIndex = Math.min(g.activeIndex, Math.max(0, tabs.length - 1))
+        this.store.update(g.id, { tabs, activeIndex })
+    }
+
+    /** 탭 색 (Tabby 탭 색과 같은 값. 그룹 색과는 따로 표시된다). 열려 있으면 그 탭에도 적용 */
+    recolorTab (g: SavedGroup, j: number, color: string): void {
+        const live = this.openTabFor(g, j)
+        this.editTabs(g, tabs => {
+            if (color) {
+                tabs[j].token.tabColor = color
+            } else {
+                delete tabs[j].token.tabColor
+            }
+            return tabs
+        })
+        if (live) {
+            live.color = color || null
+            this.app.emitTabsChanged()
+        }
+    }
+
+    /** 탭 이름. 비우면 Tabby 자동 제목. 열려 있으면 그 탭에도 적용 */
+    renameTab (g: SavedGroup, j: number, title: string): void {
+        title = title.trim()
+        const live = this.openTabFor(g, j)
+        this.editTabs(g, tabs => {
+            tabs[j].token.tabCustomTitle = title
+            return tabs
+        })
+        if (live) {
+            live.customTitle = title
+            this.app.emitTabsChanged()
+        }
+    }
+
+    patchTab (g: SavedGroup, j: number, patch: Partial<GroupTab>): void {
+        this.editTabs(g, tabs => {
+            tabs[j] = { ...tabs[j], ...patch }
+            return tabs
+        })
+    }
+
+    moveTab (g: SavedGroup, j: number, delta: number): void {
+        this.editTabs(g, tabs => {
+            const [item] = tabs.splice(j, 1)
+            tabs.splice(j + delta, 0, item)
+            return tabs
+        })
+    }
+
+    removeTab (g: SavedGroup, j: number): void {
+        this.editTabs(g, tabs => tabs.filter((_, k) => k !== j))
+    }
+}

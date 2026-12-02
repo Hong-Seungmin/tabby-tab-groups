@@ -1,16 +1,25 @@
 import { Injectable } from '@angular/core'
-import { BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 'tabby-core'
+import { AppService, BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 'tabby-core'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS } from '../util'
 
-/** 탭 우클릭 메뉴: 그룹 저장·이름·색 변경·빼기·닫기, 그룹에 추가 */
-@Injectable()
-export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
+export const PLUGIN_DISPLAY_NAME = 'TabKit'
+
+/**
+ * 탭 우클릭 메뉴. TabKit 항목을 루트 메뉴 하나에 모은다.
+ *
+ * 주의: Tabby는 탭 머리 우클릭 시 플러그인 메뉴를 두 번 부른다 (탭 자체, 그리고 그 탭 안의 포커스된 pane).
+ * pane은 탭바에 있는 탭이 아니므로 그룹 대상이 될 수 없다. pane에 "그룹에 추가"를 보여 주면
+ * pane이 탭바에 따로 끼워져 "더미 탭"이 생긴다 (0.2.0 버그). 탭바에 있는 탭에만 메뉴를 만든다.
+ */
+@Injectable({ providedIn: 'root' })
+export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
     weight = 5
 
     constructor (
+        private app: AppService,
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
         private actions: GroupActionsService,
@@ -19,67 +28,70 @@ export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
     }
 
     async getItems (tab: BaseTabComponent, tabHeader?: boolean): Promise<MenuItemOptions[]> {
-        if (!tabHeader) {
+        if (!tabHeader || !this.app.tabs.includes(tab)) {
             return []
         }
         const group = this.runtime.groupOf(tab)
+        const openGroups = [...this.runtime.groups.values()]
+        const items: MenuItemOptions[] = [
+            {
+                label: '새 그룹 만들기…',
+                enabled: !group,
+                click: () => this.actions.saveTabsWithPrompt([tab]),
+            },
+            {
+                label: '그룹에 추가',
+                // 이미 그룹에 들어 있는 탭은 추가할 수 없다 (먼저 그룹에서 빼야 한다)
+                enabled: !group && openGroups.length > 0,
+                submenu: openGroups.map(g => ({
+                    label: g.name,
+                    click: () => this.runtime.addToGroup(tab, g.instanceId),
+                })),
+            },
+        ]
         if (group) {
             const linked = !!(group.savedGroupId && this.store.find(group.savedGroupId))
-            return [{
-                label: `그룹 "${group.name}"`,
-                submenu: [
-                    {
-                        label: linked ? '현재 상태를 저장된 그룹에 반영' : '이 그룹 저장…',
-                        click: async () => {
-                            if (linked) {
-                                await this.store.updateFromOpenGroup(group.instanceId, 'manual')
-                            } else {
-                                await this.actions.saveTabsWithPrompt(this.runtime.groupMembers(group.instanceId), group.name)
-                            }
-                        },
-                    },
-                    {
-                        label: group.collapsed ? '그룹 펼치기' : '그룹 접기',
-                        click: () => this.runtime.toggleCollapsed(group.instanceId),
-                    },
-                    {
-                        label: '그룹 이름 변경…',
-                        click: async () => {
-                            const name = await this.actions.prompt('그룹 이름', group.name)
-                            if (name) {
-                                this.runtime.rename(group.instanceId, name)
-                            }
-                        },
-                    },
-                    {
-                        label: '그룹 색',
-                        submenu: GROUP_COLORS.map((color, i) => ({
-                            label: GROUP_COLOR_NAMES[i],
-                            type: 'radio' as const,
-                            checked: group.color === color,
-                            click: () => this.runtime.recolor(group.instanceId, color),
-                        })),
-                    },
-                    { type: 'separator' },
-                    { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
-                    { label: '그룹 해제 (탭은 유지)', click: () => this.runtime.ungroup(group.instanceId) },
-                    { label: '그룹 전체 닫기', click: () => this.runtime.closeGroup(group.instanceId) },
-                ],
-            }]
-        }
-        const groups = [...this.runtime.groups.values()]
-        return [{
-            label: '그룹에 추가',
-            submenu: [
-                ...groups.map(g => ({ label: g.name, click: () => this.runtime.addToGroup(tab, g.instanceId) })),
-                ...groups.length ? [{ type: 'separator' } as MenuItemOptions] : [],
+            items.push(
+                { type: 'separator' },
+                { label: `그룹 "${group.name}"`, enabled: false },
                 {
-                    label: '이 탭으로 새 그룹 만들기…',
+                    label: '그룹 상태 저장',
                     click: async () => {
-                        await this.actions.saveTabsWithPrompt([tab])
+                        if (linked) {
+                            await this.store.updateFromOpenGroup(group.instanceId, 'manual')
+                        } else {
+                            await this.actions.saveTabsWithPrompt(this.runtime.groupMembers(group.instanceId), group.name)
+                        }
                     },
                 },
-            ],
-        }]
+                {
+                    label: group.collapsed ? '그룹 펼치기' : '그룹 접기',
+                    click: () => this.runtime.toggleCollapsed(group.instanceId),
+                },
+                {
+                    label: '그룹 이름 변경…',
+                    click: async () => {
+                        const name = await this.actions.prompt('그룹 이름', group.name)
+                        if (name) {
+                            this.runtime.rename(group.instanceId, name)
+                        }
+                    },
+                },
+                {
+                    label: '그룹 색',
+                    submenu: GROUP_COLORS.map((color, i) => ({
+                        label: GROUP_COLOR_NAMES[i],
+                        type: 'radio' as const,
+                        checked: group.color === color,
+                        click: () => this.runtime.recolor(group.instanceId, color),
+                    })),
+                },
+                { type: 'separator' },
+                { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
+                { label: '그룹 제거 (탭은 그대로 둠)', click: () => this.runtime.ungroup(group.instanceId) },
+                { label: '그룹의 탭 모두 닫기', click: () => this.runtime.closeGroup(group.instanceId) },
+            )
+        }
+        return [{ label: PLUGIN_DISPLAY_NAME, submenu: items }]
     }
 }

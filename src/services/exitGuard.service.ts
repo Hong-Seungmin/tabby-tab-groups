@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core'
 import { AppService, ConfigService } from 'tabby-core'
-import { TabGroupsConfig } from '../models'
+import { TabKitConfig } from '../models'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
-import { TabGroupsLogService } from './log.service'
+import { TabKitLogService } from './log.service'
 import { SessionRestoreService } from './sessionRestore.service'
 
 /**
@@ -20,11 +20,11 @@ export class ExitGuardService {
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
         private sessionRestore: SessionRestoreService,
-        private logger: TabGroupsLogService,
+        private logger: TabKitLogService,
     ) { }
 
-    private get cfg (): TabGroupsConfig {
-        return this.config.store.tabGroups
+    private get cfg (): TabKitConfig {
+        return this.config.store.tabkit
     }
 
     install (): void {
@@ -38,7 +38,7 @@ export class ExitGuardService {
             try {
                 await this.beforeExit()
             } catch (e) {
-                console.error('[tab-groups] exit save failed', e)
+                console.error('[tabkit] exit save failed', e)
             }
             return original()
         }

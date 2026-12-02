@@ -3,34 +3,34 @@ import { CommonModule } from '@angular/common'
 import { FormsModule } from '@angular/forms'
 import { SettingsTabProvider } from 'tabby-settings'
 import TabbyCoreModule, { CommandProvider, ConfigProvider, HotkeyProvider, TabContextMenuItemProvider, ToolbarButtonProvider } from 'tabby-core'
-import { GroupManagerComponent } from './components/groupManager.component'
+import { TabKitSettingsComponent } from './components/settings.component'
 import { StandbyTabComponent } from './components/standbyTab.component'
 import { UnrestorableTabComponent } from './components/unrestorableTab.component'
-import { TabGroupsConfigProvider } from './config'
-import { TabGroupsCommandProvider } from './providers/commands.provider'
-import { TabGroupsHotkeyProvider } from './providers/hotkeys.provider'
-import { TabGroupsContextMenuProvider } from './providers/tabContextMenu.provider'
-import { TabGroupsSettingsTabProvider } from './providers/settings.provider'
-import { TabGroupsToolbarProvider } from './providers/toolbar.provider'
-import { TabGroupsService } from './services/tabGroups.service'
+import { TabKitConfigProvider } from './config'
+import { TabKitCommandProvider } from './providers/commands.provider'
+import { TabKitHotkeyProvider } from './providers/hotkeys.provider'
+import { TabKitContextMenuProvider } from './providers/tabContextMenu.provider'
+import { TabKitSettingsTabProvider } from './providers/settings.provider'
+import { TabKitToolbarProvider } from './providers/toolbar.provider'
+import { TabKitService } from './services/tabkit.service'
 
 @NgModule({
     imports: [CommonModule, FormsModule, TabbyCoreModule],
-    declarations: [StandbyTabComponent, UnrestorableTabComponent, GroupManagerComponent],
+    declarations: [StandbyTabComponent, UnrestorableTabComponent, TabKitSettingsComponent],
     providers: [
-        { provide: ConfigProvider, useClass: TabGroupsConfigProvider, multi: true },
-        { provide: ToolbarButtonProvider, useClass: TabGroupsToolbarProvider, multi: true },
-        { provide: TabContextMenuItemProvider, useClass: TabGroupsContextMenuProvider, multi: true },
-        { provide: HotkeyProvider, useClass: TabGroupsHotkeyProvider, multi: true },
-        { provide: CommandProvider, useExisting: TabGroupsCommandProvider, multi: true },
-        { provide: SettingsTabProvider, useClass: TabGroupsSettingsTabProvider, multi: true },
+        { provide: ConfigProvider, useClass: TabKitConfigProvider, multi: true },
+        { provide: ToolbarButtonProvider, useClass: TabKitToolbarProvider, multi: true },
+        { provide: TabContextMenuItemProvider, useExisting: TabKitContextMenuProvider, multi: true },
+        { provide: HotkeyProvider, useClass: TabKitHotkeyProvider, multi: true },
+        { provide: CommandProvider, useExisting: TabKitCommandProvider, multi: true },
+        { provide: SettingsTabProvider, useClass: TabKitSettingsTabProvider, multi: true },
     ],
 })
-export default class TabGroupsModule {
-    constructor (tabGroups: TabGroupsService) {
-        tabGroups.init()
+export default class TabKitModule {
+    constructor (tabkit: TabKitService) {
+        tabkit.init()
     }
 }
 
-export { TabGroupsService, StandbyTabComponent }
+export { TabKitService, StandbyTabComponent }
 export { TabStateContributor } from './api'

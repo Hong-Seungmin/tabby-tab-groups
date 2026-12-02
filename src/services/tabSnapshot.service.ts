@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core'
 import { BaseTabComponent, ConfigService, SplitTabComponent, TabRecoveryService } from 'tabby-core'
-import { GroupTab, TabGroupsConfig } from '../models'
+import { GroupTab, TabKitConfig } from '../models'
 import { stripSecrets } from '../util'
 import { ContributorsService } from './contributors.service'
-import { TabGroupsLogService } from './log.service'
+import { TabKitLogService } from './log.service'
 
 /** 탭 → 복원 정보(Tabby 내장 복원 토큰) */
 @Injectable({ providedIn: 'root' })
@@ -11,12 +11,12 @@ export class TabSnapshotService {
     constructor (
         private tabRecovery: TabRecoveryService,
         private config: ConfigService,
-        private logger: TabGroupsLogService,
+        private logger: TabKitLogService,
         private contributors: ContributorsService,
     ) { }
 
-    private get cfg (): TabGroupsConfig {
-        return this.config.store.tabGroups
+    private get cfg (): TabKitConfig {
+        return this.config.store.tabkit
     }
 
     async captureTab (tab: BaseTabComponent, includeState: boolean): Promise<any | null> {
