@@ -1,6 +1,7 @@
 export type ConnectMode = 'on-activate' | 'immediate'
 export type OpenMode = 'append' | 'replace'
 export type SaveScope = 'all' | 'current-tab' | 'current-group'
+export type StartupAction = 'restore' | 'open-groups' | 'ask' | 'none'
 
 /** 저장된 그룹에 들어 있는 탭 1개 */
 export interface GroupTab {
@@ -45,8 +46,10 @@ export interface TabGroupsConfig {
     saved: SavedGroup[]
     /** 종료할 때 열린 그룹의 상태를 저장된 그룹에 반영 */
     saveGroupsOnExit: boolean
-    /** 시작할 때 마지막 세션 복원 */
-    restoreLastSession: boolean
+    /** 시작할 때 할 일 (F1) */
+    startupAction: StartupAction
+    /** startupAction = open-groups일 때 열 저장된 그룹 id */
+    startupGroups: string[]
     /** 그룹을 열 때 연결이 필요한 탭은 활성화될 때 연결 (대기 탭) */
     connectOnActivate: boolean
     /** 그룹 첫 탭을 끌면 그룹 전체가 이동 */

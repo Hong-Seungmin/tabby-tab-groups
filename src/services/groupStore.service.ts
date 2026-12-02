@@ -116,6 +116,12 @@ export class GroupStoreService {
         return true
     }
 
+    /** 순서 변경·복제 등 목록 전체를 바꿀 때 */
+    async replaceAll (list: SavedGroup[]): Promise<void> {
+        this.cfg.saved = list
+        await this.config.save()
+    }
+
     async remove (id: string): Promise<void> {
         this.cfg.saved = this.cfg.saved.filter(s => s.id !== id)
         await this.config.save()

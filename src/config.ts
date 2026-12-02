@@ -7,7 +7,8 @@ export class TabGroupsConfigProvider extends ConfigProvider {
         tabGroups: {
             saved: [],
             saveGroupsOnExit: true,
-            restoreLastSession: true,
+            startupAction: 'restore',
+            startupGroups: [],
             connectOnActivate: true,
             dragGroupByHead: true,
             keepScrollback: false,
