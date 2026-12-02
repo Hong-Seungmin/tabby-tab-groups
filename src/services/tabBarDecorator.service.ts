@@ -29,7 +29,7 @@ export class TabBarDecorator {
         }
         this.installed = true
         const style = document.createElement('style')
-        style.id = 'tab-groups-style'
+        style.id = 'tabkit-style'
         style.textContent = GROUP_STYLE
         document.head.appendChild(style)
 
@@ -105,35 +105,64 @@ export class TabBarDecorator {
         })
     }
 
-    /** 그룹 첫 탭에 이름표를 단다. 클릭하면 그룹을 접거나 편다 */
+    /**
+     * 그룹 첫 탭 왼쪽에 이름표를 단다. 이름표는 자리를 따로 차지해 탭 제목과 겹치지 않는다.
+     * - 클릭: 접기/펼치기
+     * - 끌기: 그룹 전체 이동 (mousedown을 막지 않아 Tabby 탭 드래그가 그대로 시작되고, GroupDragHandler가 이름표에서 시작된 드래그로 판단한다)
+     */
     private updateChip (el: HTMLElement, group: OpenGroup | null): void {
         let chip = el.querySelector<HTMLElement>(':scope > .tg-chip')
         if (!group) {
-            chip?.remove()
+            if (chip) {
+                chip.remove()
+                el.style.removeProperty('--tg-chip-w')
+            }
             return
         }
         if (!chip) {
-            chip = document.createElement('span')
-            chip.className = 'tg-chip'
-            // 탭 선택·드래그 시작으로 이어지지 않게 막는다
-            chip.addEventListener('mousedown', e => e.stopPropagation())
-            chip.addEventListener('click', e => {
-                e.stopPropagation()
-                e.preventDefault()
-                const id = chip!.dataset.groupId
-                if (id) {
-                    this.zone.run(() => this.runtime.toggleCollapsed(id))
-                }
-            })
+            chip = this.createChip()
             el.prepend(chip)
         }
         const count = this.runtime.groupMembers(group.instanceId).length
-        const text = group.collapsed ? `▸ ${group.name} (${count})` : group.name
-        if (chip.textContent !== text) {
-            chip.textContent = text
+        const arrow = group.collapsed ? '▸' : '▾'
+        const label = group.collapsed ? `${group.name} (${count})` : group.name
+        if (chip.dataset.label !== `${arrow}${label}`) {
+            chip.dataset.label = `${arrow}${label}`
+            chip.textContent = ''
+            const a = document.createElement('span')
+            a.className = 'tg-chip-arrow'
+            a.textContent = arrow
+            chip.append(a, document.createTextNode(label))
         }
         chip.dataset.groupId = group.instanceId
-        chip.title = group.collapsed ? '클릭하면 그룹을 펼칩니다' : '클릭하면 그룹을 접습니다'
+        chip.title = `${group.name} — 클릭: ${group.collapsed ? '펼치기' : '접기'}, 끌기: 그룹 이동`
+        const width = `${chip.offsetWidth}px`
+        if (el.style.getPropertyValue('--tg-chip-w') !== width) {
+            el.style.setProperty('--tg-chip-w', width)
+        }
+    }
+
+    private createChip (): HTMLElement {
+        const chip = document.createElement('span')
+        chip.className = 'tg-chip'
+        let down: { x: number, y: number } | null = null
+        chip.addEventListener('mousedown', e => {
+            down = { x: e.clientX, y: e.clientY }
+        })
+        chip.addEventListener('click', e => {
+            // 탭 선택으로 이어지지 않게 한다
+            e.stopPropagation()
+            e.preventDefault()
+            // 끌었다 놓은 경우는 클릭으로 보지 않는다
+            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+                return
+            }
+            const id = chip.dataset.groupId
+            if (id) {
+                this.zone.run(() => this.runtime.toggleCollapsed(id))
+            }
+        })
+        return chip
     }
 }
 

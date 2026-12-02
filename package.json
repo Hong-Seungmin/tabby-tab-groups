@@ -1,12 +1,13 @@
 {
-  "name": "tabby-tab-groups",
-  "version": "0.2.0",
-  "description": "Tabby plugin: restore your last session exactly as you left it, and open saved tab groups in one click (standby tabs connect only when activated)",
+  "name": "tabby-tabkit",
+  "version": "0.3.0",
+  "description": "TabKit for Tabby: tab management toolkit - tab groups (save, open, collapse, drag), session restore exactly as you left it, standby tabs that connect only when activated",
   "keywords": [
     "tabby-plugin",
     "tabby",
     "tabs",
     "tab-groups",
+    "tab-manager",
     "session",
     "restore",
     "workspace",
@@ -35,11 +36,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Hong-Seungmin/tabby-tab-groups.git"
+    "url": "git+https://github.com/Hong-Seungmin/tabby-tabkit.git"
   },
-  "homepage": "https://github.com/Hong-Seungmin/tabby-tab-groups#readme",
+  "homepage": "https://github.com/Hong-Seungmin/tabby-tabkit#readme",
   "bugs": {
-    "url": "https://github.com/Hong-Seungmin/tabby-tab-groups/issues"
+    "url": "https://github.com/Hong-Seungmin/tabby-tabkit/issues"
   },
   "devDependencies": {
     "@angular/animations": "^15.2.10",

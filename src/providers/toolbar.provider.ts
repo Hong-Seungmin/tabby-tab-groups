@@ -6,7 +6,7 @@ export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"
 
 /** 툴바 버튼 → 빠른 선택 창 (F5) */
 @Injectable()
-export class TabGroupsToolbarProvider extends ToolbarButtonProvider {
+export class TabKitToolbarProvider extends ToolbarButtonProvider {
     constructor (private actions: GroupActionsService) {
         super()
     }
@@ -14,7 +14,7 @@ export class TabGroupsToolbarProvider extends ToolbarButtonProvider {
     provide (): ToolbarButton[] {
         return [{
             icon: ICON,
-            title: 'Tab Groups',
+            title: 'TabKit',
             weight: 5,
             click: () => this.actions.showMenu(),
         }]

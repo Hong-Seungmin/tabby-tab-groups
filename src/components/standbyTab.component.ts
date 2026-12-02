@@ -6,7 +6,7 @@ import { BaseTabComponent } from 'tabby-core'
  * 처음 활성화될 때 GroupOpenerService가 같은 위치의 실제 탭으로 바꾼다.
  */
 @Component({
-    selector: 'tab-groups-standby-tab',
+    selector: 'tabkit-standby-tab',
     template: `
         <div class="tg-standby">
             <div class="tg-standby-title">{{ customTitle || title }}</div>

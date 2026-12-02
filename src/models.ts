@@ -44,7 +44,7 @@ export interface LastSession {
     activeIndex: number
 }
 
-export interface TabGroupsConfig {
+export interface TabKitConfig {
     saved: SavedGroup[]
     /** 종료할 때 열린 그룹의 상태를 저장된 그룹에 반영 */
     saveGroupsOnExit: boolean

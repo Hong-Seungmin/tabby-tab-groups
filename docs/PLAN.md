@@ -1,6 +1,6 @@
-# Tab Groups — 기획서 (v0.2)
+# TabKit — 기획서 (v0.3)
 
-> 플러그인 이름: **Tab Groups** (npm 패키지 `tabby-tab-groups`, 2026-12-02 확정)
+> 플러그인 이름: **TabKit** (npm 패키지 `tabby-tabkit`). 2026-12-02에 Tab Groups(`tabby-tab-groups`)에서 **탭 관리** 플러그인으로 범위를 넓히며 이름을 바꿨다. 이 문서의 기능(탭 그룹·세션 복원)은 TabKit의 첫 기능 묶음이다.
 > 대상: Tabby (Eugeny/tabby) v1.0.23x 이상, 데스크톱(Electron)
 > 근거: Tabby 소스 `master@4f0654d` (2026-12-02) 분석 + 기존 플러그인 조사
 

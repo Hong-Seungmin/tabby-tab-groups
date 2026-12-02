@@ -1,12 +1,12 @@
 import { Injectable } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
-import { ConnectMode, SavedGroup, TabGroupsConfig } from '../models'
+import { ConnectMode, SavedGroup, TabKitConfig } from '../models'
 import { GROUP_COLORS, uid } from '../util'
 import { GroupRuntimeService } from './groupRuntime.service'
-import { TabGroupsLogService } from './log.service'
+import { TabKitLogService } from './log.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 
-/** 저장된 그룹 (config.yaml의 tabGroups.saved) */
+/** 저장된 그룹 (config.yaml의 tabkit.saved) */
 @Injectable({ providedIn: 'root' })
 export class GroupStoreService {
     constructor (
@@ -14,11 +14,11 @@ export class GroupStoreService {
         private config: ConfigService,
         private snapshot: TabSnapshotService,
         private runtime: GroupRuntimeService,
-        private logger: TabGroupsLogService,
+        private logger: TabKitLogService,
     ) { }
 
-    get cfg (): TabGroupsConfig {
-        return this.config.store.tabGroups
+    get cfg (): TabKitConfig {
+        return this.config.store.tabkit
     }
 
     get saved (): SavedGroup[] {

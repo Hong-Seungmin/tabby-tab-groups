@@ -4,7 +4,7 @@ import { ConnectMode, GroupTab, OpenMode, SavedGroup } from '../models'
 import { GROUP_COLORS, needsStandby, stripSecrets, tokenForProfile, uid } from '../util'
 import { GroupStoreService } from './groupStore.service'
 
-export const EXPORT_FORMAT = 'tabby-tab-groups'
+export const EXPORT_FORMAT = 'tabby-tabkit'
 export const EXPORT_VERSION = 1
 
 /**
@@ -62,12 +62,12 @@ export class GroupTransferService {
 
     copyToClipboard (): void {
         this.platform.setClipboard({ text: this.exportText() })
-        this.notifications.info(`Tab Groups: 저장된 그룹 ${this.store.saved.length}개를 클립보드에 복사했습니다.`)
+        this.notifications.info(`TabKit: 저장된 그룹 ${this.store.saved.length}개를 클립보드에 복사했습니다.`)
     }
 
     async exportToFile (): Promise<void> {
         const data = new TextEncoder().encode(this.exportText())
-        const download = await this.platform.startDownload('tab-groups.json', 0o644, data.length)
+        const download = await this.platform.startDownload('tabkit-groups.json', 0o644, data.length)
         if (!download) {
             return
         }
@@ -167,10 +167,10 @@ export class GroupTransferService {
 
     private report (result: ImportResult): ImportResult {
         if (result.added.length) {
-            this.notifications.info(`Tab Groups: ${result.added.length}개 그룹을 가져왔습니다 (${result.added.join(', ')}).`)
+            this.notifications.info(`TabKit: ${result.added.length}개 그룹을 가져왔습니다 (${result.added.join(', ')}).`)
         }
         for (const w of result.warnings) {
-            this.notifications.notice(`Tab Groups: ${w}`)
+            this.notifications.notice(`TabKit: ${w}`)
         }
         return result
     }
@@ -180,7 +180,7 @@ export class GroupTransferService {
         const groups = (await this.profiles.getProfileGroups({ includeProfiles: true }))
             .filter(g => (g.profiles ?? []).length > 0)
         if (!groups.length) {
-            this.notifications.notice('Tab Groups: 프로필이 들어 있는 프로필 그룹이 없습니다.')
+            this.notifications.notice('TabKit: 프로필이 들어 있는 프로필 그룹이 없습니다.')
             return null
         }
         const picked = await this.selector.show<any>('어떤 프로필 그룹으로 만들까요?', groups.map(g => ({
@@ -210,7 +210,7 @@ export class GroupTransferService {
             updatedAt: now,
         }
         await this.store.replaceAll([...this.store.saved, saved])
-        this.notifications.info(`Tab Groups: 프로필 그룹 "${picked.name}"으로 그룹 "${name}"을(를) 만들었습니다.`)
+        this.notifications.info(`TabKit: 프로필 그룹 "${picked.name}"으로 그룹 "${name}"을(를) 만들었습니다.`)
         return saved
     }
 }

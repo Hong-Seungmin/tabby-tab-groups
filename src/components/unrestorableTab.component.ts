@@ -8,7 +8,7 @@ import { BaseTabComponent } from 'tabby-core'
  * 이 탭을 닫으면 (종료 시 그룹 저장이 켜져 있을 때) 저장된 그룹에서도 빠진다.
  */
 @Component({
-    selector: 'tab-groups-unrestorable-tab',
+    selector: 'tabkit-unrestorable-tab',
     template: `
         <div class="tg-unrestorable">
             <div class="tg-title">{{ customTitle || title }}</div>

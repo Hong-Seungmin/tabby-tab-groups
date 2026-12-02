@@ -4,12 +4,12 @@ import {
 } from 'tabby-core'
 import { StandbyTabComponent } from '../components/standbyTab.component'
 import { UnrestorableTabComponent } from '../components/unrestorableTab.component'
-import { ConnectMode, OpenGroup, OpenMode, TabGroupsConfig } from '../models'
+import { ConnectMode, OpenGroup, OpenMode, TabKitConfig } from '../models'
 import { needsStandby } from '../util'
 import { ContributorsService } from './contributors.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
-import { TabGroupsLogService } from './log.service'
+import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
 
 export interface OpenItem {
@@ -30,12 +30,12 @@ export class GroupOpenerService {
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
         private tabOrder: TabOrderService,
-        private logger: TabGroupsLogService,
+        private logger: TabKitLogService,
         private contributors: ContributorsService,
     ) { }
 
-    private get cfg (): TabGroupsConfig {
-        return this.config.store.tabGroups
+    private get cfg (): TabKitConfig {
+        return this.config.store.tabkit
     }
 
     /** 이 저장된 그룹이 이미 열려 있으면 그 열린 그룹 */
@@ -56,7 +56,7 @@ export class GroupOpenerService {
         const already = this.findOpen(savedGroupId)
         if (already && !options?.allowDuplicate) {
             this.app.selectTab(this.runtime.groupMembers(already.instanceId)[0])
-            this.notifications.info(`Tab Groups: "${saved.name}" 그룹은 이미 열려 있습니다.`)
+            this.notifications.info(`TabKit: "${saved.name}" 그룹은 이미 열려 있습니다.`)
             return
         }
         mode = mode ?? saved.openMode ?? 'append'
@@ -207,7 +207,7 @@ export class GroupOpenerService {
     async retryUnrestorable (placeholder: UnrestorableTabComponent): Promise<void> {
         const params = await this.tabRecovery.recoverTab(this.resolveProfiles(placeholder.innerToken))
         if (!params) {
-            this.notifications.error('Tab Groups: 여전히 복원할 수 없습니다.')
+            this.notifications.error('TabKit: 여전히 복원할 수 없습니다.')
             return
         }
         const tab = this.wrapIfNeeded(this.tabsService.create(params))

@@ -60,13 +60,32 @@ export class GroupRuntimeService {
         }
     }
 
+    /**
+     * 탭을 그룹에서 뺀다. 그룹 중간의 탭이면 그룹이 둘로 나뉘어 보이지 않도록
+     * 그룹 오른쪽(마지막 멤버 바로 뒤)으로 옮긴다. 양 끝의 탭은 자리를 그대로 둔다.
+     */
     removeFromGroup (tab: BaseTabComponent): void {
+        const id = this.membership.get(tab)
+        if (!id) {
+            return
+        }
+        const members = this.groupMembers(id)
         this.membership.delete(tab)
+        const i = members.indexOf(tab)
+        if (i > 0 && i < members.length - 1) {
+            const order = this.app.tabs.filter(t => t !== tab)
+            const last = members[members.length - 1]
+            order.splice(order.indexOf(last) + 1, 0, tab)
+            this.tabOrder.applyOrder(order)
+        }
         this.normalize()
     }
 
-    /** 그룹에 넣고 그룹 마지막 탭 뒤로 옮긴다 */
+    /** 그룹에 넣고 그룹 마지막 탭 뒤로 옮긴다. 탭바에 있는 탭만 대상이다 (분할 탭 안의 pane 제외) */
     addToGroup (tab: BaseTabComponent, instanceId: string): void {
+        if (!this.app.tabs.includes(tab)) {
+            return
+        }
         const members = this.groupMembers(instanceId).filter(t => t !== tab)
         this.membership.set(tab, instanceId)
         const order = this.app.tabs.filter(t => t !== tab)
