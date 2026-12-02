@@ -11,7 +11,6 @@ export class TabKitConfigProvider extends ConfigProvider {
             startupGroups: [],
             connectOnActivate: true,
             dragGroupByHead: true,
-            keepScrollback: false,
         },
         hotkeys: HOTKEY_DEFAULTS,
     }

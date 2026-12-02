@@ -1,8 +1,11 @@
 /**
  * 탭바 그룹 표시.
- * - 그룹 탭: 그룹 색 상단 막대 + 옅은 배경, 그룹 양 끝 간격
- * - 그룹 이름표: 첫 탭 왼쪽에 자리를 따로 차지한다 (탭 제목과 겹치지 않음).
- *   클릭하면 접기/펼치기, 끌면 그룹 전체 이동.
+ *
+ * 구조: 그룹 이름표는 탭(tab-header) 안이 아니라 탭바 위의 별도 레이어(#tabkit-overlay)에 그린다.
+ * 그룹 첫 탭 앞에는 이름표 너비만큼 자리를 비워 두고(margin), 레이어가 그 자리에 이름표를 놓는다.
+ * 그래서 첫 탭은 다른 탭과 똑같이 동작하고, 이름표는 그룹 전체를 대표한다.
+ * - 그룹 탭: 그룹 색 상단 막대 + 옅은 배경, 그룹 끝 간격
+ * - 접힌 그룹: 모든 탭을 숨기고 이름표만 남긴다
  */
 export const GROUP_STYLE = `
 app-root .tabs > tab-header.tg-in-group {
@@ -10,30 +13,73 @@ app-root .tabs > tab-header.tg-in-group {
     box-shadow: inset 0 3px 0 var(--tg-color);
     background-image: linear-gradient(to bottom, color-mix(in srgb, var(--tg-color) 14%, transparent), transparent 70%);
 }
+/* 이름표 자리 (가로 탭바) */
 app-root .tabs > tab-header.tg-group-start {
-    margin-left: 6px;
-    border-top-left-radius: 6px;
-    /* 이름표 너비만큼 탭 내용을 오른쪽으로 민다 */
-    padding-left: var(--tg-chip-w, 0px) !important;
+    margin-left: calc(var(--tg-label-w, 0px) + 10px) !important;
+}
+/* 이름표 자리 (세로 탭바) */
+app-root .tabs.tk-vertical > tab-header.tg-group-start {
+    margin-left: 0 !important;
+    margin-top: calc(var(--tg-label-h, 0px) + 6px) !important;
 }
 app-root .tabs > tab-header.tg-group-end {
     margin-right: 6px;
-    border-top-right-radius: 6px;
 }
-/* 접힌 그룹의 숨겨진 탭 */
+app-root .tabs.tk-vertical > tab-header.tg-group-end {
+    margin-right: 0;
+    margin-bottom: 6px;
+}
+/* 접힌 그룹: 첫 탭은 크기 0으로 남겨 이름표 자리만 유지하고, 나머지 탭은 숨긴다 */
 app-root .tabs > tab-header.tg-hidden {
     display: none !important;
 }
-app-root .tabs > tab-header > .tg-chip {
-    position: absolute;
+app-root .tabs > tab-header.tg-collapsed-head {
+    flex: 0 0 0 !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+app-root .tabs.tk-vertical > tab-header.tg-collapsed-head {
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+}
+/* 그룹 이동 미리보기 */
+app-root .tabs > tab-header.tk-shift {
+    transition: transform 150ms ease;
+}
+app-root .tabs > tab-header.tk-drag-src {
+    transition: none !important;
+    z-index: 20;
+    opacity: .85;
+}
+
+/* 이름표 레이어 */
+#tabkit-overlay {
+    position: fixed;
     left: 0;
-    top: 3px;
-    bottom: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 1000;
+    pointer-events: none;
+}
+#tabkit-overlay.tk-hidden .tk-label {
+    visibility: hidden;
+}
+#tabkit-overlay .tk-label {
+    position: fixed;
     display: flex;
     align-items: center;
-    gap: 4px;
-    max-width: 160px;
-    padding: 0 9px;
+    gap: 5px;
+    box-sizing: border-box;
+    max-width: 180px;
+    padding: 0 10px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -42,35 +88,26 @@ app-root .tabs > tab-header > .tg-chip {
     letter-spacing: .2px;
     color: #111;
     background: var(--tg-color);
-    border-top-left-radius: 6px;
-    border-bottom-right-radius: 6px;
-    z-index: 3;
-    cursor: pointer;
+    border-radius: 6px 6px 0 0;
+    pointer-events: auto;
+    cursor: grab;
     user-select: none;
+    transition: transform 150ms ease;
 }
-app-root .tabs > tab-header > .tg-chip:hover {
+#tabkit-overlay .tk-label:hover {
     filter: brightness(1.12);
 }
-app-root .tabs > tab-header > .tg-chip .tg-chip-arrow {
+#tabkit-overlay .tk-label.tk-collapsed {
+    border-radius: 6px;
+}
+#tabkit-overlay .tk-label.tk-dragging {
+    transition: none;
+    cursor: grabbing;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+    z-index: 2;
+}
+#tabkit-overlay .tk-label .tk-arrow {
     font-size: 9px;
     opacity: .75;
-}
-/* 접힌 그룹: 첫 탭 자리에 이름표만 남긴다 (탭 제목·번호·닫기 버튼 숨김) */
-app-root .tabs > tab-header.tg-collapsed {
-    flex: 0 0 auto !important;
-    width: var(--tg-chip-w) !important;
-    min-width: var(--tg-chip-w) !important;
-    max-width: var(--tg-chip-w) !important;
-    padding: 0 !important;
-    margin-right: 6px;
-    border-radius: 6px 6px 0 0;
-    overflow: hidden;
-}
-app-root .tabs > tab-header.tg-collapsed > *:not(.tg-chip) {
-    display: none !important;
-}
-app-root .tabs > tab-header.tg-collapsed > .tg-chip {
-    border-bottom-right-radius: 0;
-    border-top-right-radius: 6px;
 }
 `

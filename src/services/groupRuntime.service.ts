@@ -118,16 +118,35 @@ export class GroupRuntimeService {
             const members = this.groupMembers(instanceId)
             const active = this.app.activeTab
             if (active && members.includes(active)) {
-                const tabs = this.app.tabs
-                const first = tabs.indexOf(members[0])
-                const last = tabs.indexOf(members[members.length - 1])
-                const outside = tabs[last + 1] ?? tabs[first - 1]
-                if (outside && !members.includes(outside)) {
-                    this.app.selectTab(outside)
+                const next = this.nearestVisibleOutside(members)
+                if (next) {
+                    this.app.selectTab(next)
                 }
             }
         }
         this.changed$.next()
+    }
+
+    /**
+     * 그룹 밖에서 가장 가까운, 접힌 그룹에 속하지 않은 탭 (오른쪽 먼저).
+     * 접힌 다른 그룹의 탭을 고르면 그 그룹이 자동으로 펼쳐지므로(활성화 시 펼침 규칙) 건너뛴다.
+     */
+    private nearestVisibleOutside (members: BaseTabComponent[]): BaseTabComponent | null {
+        const tabs = this.app.tabs
+        const first = tabs.indexOf(members[0])
+        const last = tabs.indexOf(members[members.length - 1])
+        const ok = (t: BaseTabComponent | undefined) => !!t && !members.includes(t) && !this.isInCollapsedGroup(t)
+        for (let i = last + 1; i < tabs.length; i++) {
+            if (ok(tabs[i])) {
+                return tabs[i]
+            }
+        }
+        for (let i = first - 1; i >= 0; i--) {
+            if (ok(tabs[i])) {
+                return tabs[i]
+            }
+        }
+        return null
     }
 
     toggleCollapsed (instanceId: string): void {

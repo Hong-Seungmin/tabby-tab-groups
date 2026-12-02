@@ -127,7 +127,7 @@ export class SessionRestoreService {
             last = this.app.tabs.length
             await new Promise(r => setTimeout(r, 200))
         }
-        const tokens = await Promise.all(this.app.tabs.map(t => this.snapshot.captureTab(t, false)))
+        const tokens = await Promise.all(this.app.tabs.map(t => this.snapshot.captureTab(t)))
         // Tabby 내장 복원 목록은 Tabby가 자체 주기로 저장하므로, 종료 직전에 바꾼 탭 이름이 반영되지 않았을 수 있다.
         // 1차: 종류·프로필·이름으로 맞추고, 2차: 이름을 빼고 맞춘다
         const assignedTo = new Array<string | null>(this.app.tabs.length).fill(null)
@@ -216,7 +216,7 @@ export class SessionRestoreService {
         }
         const tabs: LastSession['tabs'] = []
         for (const tab of this.app.tabs) {
-            const token = await this.snapshot.captureTab(tab, this.cfg.keepScrollback)
+            const token = await this.snapshot.captureTab(tab)
             if (token) {
                 tabs.push({ token, group: this.runtime.groupIdOf(tab) ?? null })
             }
