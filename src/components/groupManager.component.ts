@@ -3,6 +3,7 @@ import { ConfigService } from 'tabby-core'
 import { GroupTab, SavedGroup, TabGroupsConfig } from '../models'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupStoreService } from '../services/groupStore.service'
+import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionRestoreService, SessionHistoryEntry } from '../services/sessionRestore.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
@@ -108,6 +109,16 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         </div>
     </div>
 
+    <h5 class="mt-4">가져오기 · 내보내기</h5>
+    <div class="text-muted mb-2">저장된 그룹을 JSON으로 주고받습니다. 비밀번호는 들어가지 않습니다. 직접 작성할 때는 탭마다 <code>{{ profileExample }}</code>만 적어도 됩니다.</div>
+    <div class="d-flex tg-row mb-2">
+        <button class="btn btn-secondary btn-sm" (click)="transfer.exportToFile()">파일로 내보내기</button>
+        <button class="btn btn-secondary btn-sm" (click)="transfer.copyToClipboard()">클립보드로 복사</button>
+        <button class="btn btn-secondary btn-sm" (click)="transfer.importFromFile()">파일에서 가져오기</button>
+        <button class="btn btn-secondary btn-sm" (click)="transfer.importFromClipboard()">클립보드에서 가져오기</button>
+        <button class="btn btn-secondary btn-sm" (click)="transfer.createFromProfileGroup()">프로필 그룹으로 만들기</button>
+    </div>
+
     <h5 class="mt-4">이전 세션 기록</h5>
     <div class="text-muted mb-2">종료할 때마다 저장된 세션입니다 (최근 {{ historySize }}개). 실수로 탭을 닫고 종료했을 때 되돌릴 수 있습니다.</div>
     <div *ngIf="!history.length" class="text-muted">기록이 없습니다.</div>
@@ -135,6 +146,8 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 export class GroupManagerComponent {
     colors = GROUP_COLORS
     colorNames = GROUP_COLOR_NAMES
+    /** 템플릿 안에 중괄호를 직접 쓰면 Angular가 ICU 문법으로 해석해 앱 시작이 실패하므로 값으로 넘긴다 */
+    profileExample = '{"profile": "프로필 이름"}'
     expanded: Record<string, boolean> = {}
     history: SessionHistoryEntry[] = []
     historySize = 5
@@ -142,6 +155,7 @@ export class GroupManagerComponent {
     constructor (
         public store: GroupStoreService,
         public actions: GroupActionsService,
+        public transfer: GroupTransferService,
         private config: ConfigService,
         private sessionRestore: SessionRestoreService,
     ) {

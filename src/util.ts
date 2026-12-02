@@ -2,10 +2,10 @@ export const GROUP_COLORS = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a59
 export const GROUP_COLOR_NAMES = ['빨강', '주황', '노랑', '초록', '청록', '파랑', '보라', '분홍']
 
 /**
- * 연결할 때 인증·대화상자가 뜰 수 있는 탭 종류 (기획서 §4.1)
- * 이 토큰들은 대기 탭으로 열고, 활성화될 때 연결한다.
+ * 바로 열어도 되는 탭 종류. 이 밖의 탭(SSH·Telnet·Serial, RDP 같은 다른 플러그인 탭 등)은
+ * 연결·인증 창이 뜰 수 있으므로 대기 탭으로 열고 활성화될 때 연결한다 (기획서 §4.1).
  */
-const CONNECTABLE_TYPES = ['app:ssh-tab', 'app:telnet-tab', 'app:serial-tab']
+const DIRECT_TYPES = ['app:local-tab']
 
 export function uid (): string {
     return Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -34,14 +34,25 @@ export function needsStandby (token: any): boolean {
     if (!token) {
         return false
     }
-    if (CONNECTABLE_TYPES.includes(token.type)) {
-        return true
+    if (token.type === 'app:split-tab') {
+        return (token.children ?? []).some(needsStandby)
     }
-    // 관리자 권한 로컬 셸은 시작할 때 Windows UAC 창이 뜬다
-    if (token.type === 'app:local-tab' && token.profile?.options?.runAsAdministrator) {
-        return true
+    if (DIRECT_TYPES.includes(token.type)) {
+        // 관리자 권한 로컬 셸은 시작할 때 Windows UAC 창이 뜬다
+        return !!token.profile?.options?.runAsAdministrator
     }
-    return (token.children ?? []).some(needsStandby)
+    return true
+}
+
+/** 프로필로 저장된 그룹용 토큰을 만든다 (Tabby 관례: 프로필 type "ssh" → 탭 토큰 "app:ssh-tab") */
+export function tokenForProfile (profile: any): any {
+    return {
+        type: 'app:split-tab',
+        ratios: [1],
+        orientation: 'h',
+        tabTitle: profile.name ?? '',
+        children: [{ type: `app:${profile.type}-tab`, profile }],
+    }
 }
 
 /** 같은 원소 집합에서 한 원소만 이동했을 때 그 원소를 찾는다 */
