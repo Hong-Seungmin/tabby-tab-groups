@@ -1,11 +1,13 @@
 import { Injectable } from '@angular/core'
-import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 'tabby-core'
+import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
-import { prompt } from './prompt'
+import { GROUP_COLORS } from '../util'
 
-/** 탭 우클릭 메뉴: 그룹 저장·이름 변경·빼기·닫기, 그룹에 추가 */
+const COLOR_NAMES = ['빨강', '주황', '노랑', '초록', '청록', '파랑', '보라', '분홍']
+
+/** 탭 우클릭 메뉴: 그룹 저장·이름·색 변경·빼기·닫기, 그룹에 추가 */
 @Injectable()
 export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
     weight = 5
@@ -13,7 +15,7 @@ export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
     constructor (
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
-        private ngbModal: NgbModal,
+        private actions: GroupActionsService,
     ) {
         super()
     }
@@ -23,53 +25,59 @@ export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
             return []
         }
         const group = this.runtime.groupOf(tab)
-        const items: MenuItemOptions[] = []
         if (group) {
-            items.push({
+            const linked = !!(group.savedGroupId && this.store.find(group.savedGroupId))
+            return [{
                 label: `그룹 "${group.name}"`,
                 submenu: [
                     {
-                        label: group.savedGroupId ? '현재 상태를 저장된 그룹에 반영' : '이 그룹 저장',
+                        label: linked ? '현재 상태를 저장된 그룹에 반영' : '이 그룹 저장…',
                         click: async () => {
-                            if (group.savedGroupId) {
+                            if (linked) {
                                 await this.store.updateFromOpenGroup(group.instanceId, 'manual')
                             } else {
-                                await this.store.saveTabsAsGroup(group.name, this.runtime.groupMembers(group.instanceId))
+                                await this.actions.saveTabsWithPrompt(this.runtime.groupMembers(group.instanceId), group.name)
                             }
                         },
                     },
                     {
                         label: '그룹 이름 변경…',
                         click: async () => {
-                            const name = await prompt(this.ngbModal, '그룹 이름', group.name)
+                            const name = await this.actions.prompt('그룹 이름', group.name)
                             if (name) {
                                 this.runtime.rename(group.instanceId, name)
                             }
                         },
                     },
+                    {
+                        label: '그룹 색',
+                        submenu: GROUP_COLORS.map((color, i) => ({
+                            label: COLOR_NAMES[i],
+                            type: 'radio' as const,
+                            checked: group.color === color,
+                            click: () => this.runtime.recolor(group.instanceId, color),
+                        })),
+                    },
+                    { type: 'separator' },
                     { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
+                    { label: '그룹 해제 (탭은 유지)', click: () => this.runtime.ungroup(group.instanceId) },
                     { label: '그룹 전체 닫기', click: () => this.runtime.closeGroup(group.instanceId) },
                 ],
-            })
-        } else {
-            const groups = [...this.runtime.groups.values()]
-            items.push({
-                label: '그룹에 추가',
-                submenu: [
-                    ...groups.map(g => ({ label: g.name, click: () => this.runtime.addToGroup(tab, g.instanceId) })),
-                    ...groups.length ? [{ type: 'separator' } as MenuItemOptions] : [],
-                    {
-                        label: '이 탭으로 새 그룹 만들기…',
-                        click: async () => {
-                            const name = await prompt(this.ngbModal, '새 그룹 이름')
-                            if (name) {
-                                await this.store.saveTabsAsGroup(name, [tab])
-                            }
-                        },
-                    },
-                ],
-            })
+            }]
         }
-        return items
+        const groups = [...this.runtime.groups.values()]
+        return [{
+            label: '그룹에 추가',
+            submenu: [
+                ...groups.map(g => ({ label: g.name, click: () => this.runtime.addToGroup(tab, g.instanceId) })),
+                ...groups.length ? [{ type: 'separator' } as MenuItemOptions] : [],
+                {
+                    label: '이 탭으로 새 그룹 만들기…',
+                    click: async () => {
+                        await this.actions.saveTabsWithPrompt([tab])
+                    },
+                },
+            ],
+        }]
     }
 }

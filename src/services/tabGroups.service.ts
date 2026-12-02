@@ -1,5 +1,8 @@
 import { Injectable, NgZone } from '@angular/core'
-import { AppService, ConfigService } from 'tabby-core'
+import { AppService, ConfigService, HotkeysService } from 'tabby-core'
+import { TabGroupsCommandProvider } from '../providers/commands.provider'
+import { HOTKEY_MENU, HOTKEY_SAVE_ALL, HOTKEY_SAVE_GROUP, SLOT_COUNT, hotkeySlot } from '../providers/hotkeys.provider'
+import { GroupActionsService } from './groupActions.service'
 import { ExitGuardService } from './exitGuard.service'
 import { GroupDragHandler } from './groupDragHandler.service'
 import { GroupOpenerService } from './groupOpener.service'
@@ -30,6 +33,9 @@ export class TabGroupsService {
         public exitGuard: ExitGuardService,
         public decorator: TabBarDecorator,
         public drag: GroupDragHandler,
+        public actions: GroupActionsService,
+        public commands: TabGroupsCommandProvider,
+        private hotkeys: HotkeysService,
     ) { }
 
     init (): void {
@@ -41,10 +47,27 @@ export class TabGroupsService {
         this.drag.install()
         this.exitGuard.install()
         this.sessionRestore.init()
+        this.hotkeys.hotkey$.subscribe(id => this.onHotkey(id))
         this.app.tabOpened$.subscribe(tab => {
             tab.focused$.subscribe(() => this.logger.log('tab-focused', tab.customTitle || tab.title))
         })
         ;(window as any).__tabGroups = this
+    }
+
+    private onHotkey (id: string): void {
+        if (id === HOTKEY_MENU) {
+            this.actions.showMenu()
+        } else if (id === HOTKEY_SAVE_ALL) {
+            this.actions.saveWithPrompt('all')
+        } else if (id === HOTKEY_SAVE_GROUP) {
+            this.actions.saveWithPrompt('current-group')
+        } else {
+            for (let n = 1; n <= SLOT_COUNT; n++) {
+                if (id === hotkeySlot(n)) {
+                    this.actions.openSlot(n)
+                }
+            }
+        }
     }
 
     // 테스트 도구와 이전 PoC 스크립트가 쓰는 단축 경로
@@ -54,7 +77,7 @@ export class TabGroupsService {
     groupOf (tab: any): any { return this.runtime.groupOf(tab) }
     groupMembers (id: string): any[] { return this.runtime.groupMembers(id) }
     saveTabsAsGroup (name: string, tabs: any[]): Promise<any> { return this.store.saveTabsAsGroup(name, tabs) }
-    openGroup (id: string, mode: 'append' | 'replace' = 'append'): Promise<void> { return this.opener.openGroup(id, mode) }
+    openGroup (id: string, mode?: 'append' | 'replace'): Promise<void> { return this.opener.openGroup(id, mode) }
     captureTab (tab: any, includeState: boolean): Promise<any> { return this.snapshot.captureTab(tab, includeState) }
     removeFromGroup (tab: any): void { this.runtime.removeFromGroup(tab) }
 }
