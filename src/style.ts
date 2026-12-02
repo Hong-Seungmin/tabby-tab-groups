@@ -15,19 +15,22 @@ app-root .tabs > tab-header.tg-in-group {
 }
 /* 이름표 자리 (가로 탭바) */
 app-root .tabs > tab-header.tg-group-start {
-    margin-left: calc(var(--tg-label-w, 0px) + 10px) !important;
+    margin-left: var(--tg-label-w, 0px) !important;
 }
 /* 이름표 자리 (세로 탭바) */
 app-root .tabs.tk-vertical > tab-header.tg-group-start {
     margin-left: 0 !important;
-    margin-top: calc(var(--tg-label-h, 0px) + 6px) !important;
+    margin-top: var(--tg-label-h, 0px) !important;
 }
+/* 그룹 끝: 마지막 탭 오른쪽(세로 탭바는 아래쪽)에 그룹 색 얇은 선, 다음 탭과 간격 */
 app-root .tabs > tab-header.tg-group-end {
     margin-right: 6px;
+    box-shadow: inset 0 3px 0 var(--tg-color), inset -2px 0 0 var(--tg-color);
 }
 app-root .tabs.tk-vertical > tab-header.tg-group-end {
     margin-right: 0;
     margin-bottom: 6px;
+    box-shadow: inset 0 3px 0 var(--tg-color), inset 0 -2px 0 var(--tg-color);
 }
 /* 접힌 그룹: 첫 탭은 크기 0으로 남겨 이름표 자리만 유지하고, 나머지 탭은 숨긴다 */
 app-root .tabs > tab-header.tg-hidden {
@@ -88,7 +91,7 @@ app-root .tabs > tab-header.tk-drag-src {
     letter-spacing: .2px;
     color: #111;
     background: var(--tg-color);
-    border-radius: 6px 6px 0 0;
+    border-radius: 6px 0 0 0;
     pointer-events: auto;
     cursor: grab;
     user-select: none;
@@ -97,8 +100,10 @@ app-root .tabs > tab-header.tk-drag-src {
 #tabkit-overlay .tk-label:hover {
     filter: brightness(1.12);
 }
+/* 접힌 그룹: 이름표가 그룹 전체이므로 오른쪽에 그룹 끝 선을 둔다 */
 #tabkit-overlay .tk-label.tk-collapsed {
-    border-radius: 6px;
+    border-radius: 6px 6px 0 0;
+    box-shadow: inset -2px 0 0 rgba(0, 0, 0, .35);
 }
 #tabkit-overlay .tk-label.tk-dragging {
     transition: none;

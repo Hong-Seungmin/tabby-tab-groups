@@ -32,7 +32,7 @@ module.exports = [
   { click: { sel: 'a.nav-link', text: '탭 그룹' } }, { wait: 600 },
   setInput('tabkit-settings input.tk-name', 0, 'alpha-renamed'),
   { click: { js: "document.querySelectorAll('tabkit-settings .card button.btn-link')[0]" } }, { wait: 500 },
-  { click: { js: "[...document.querySelectorAll('tabkit-settings .card')][1].querySelector('button[title=\"위로\"]')" } }, { wait: 500 },
+  { dragEl: { from: "[...document.querySelectorAll('tabkit-settings .card')][1].querySelector('.tk-handle')", to: "[...document.querySelectorAll('tabkit-settings .card')][0]", edge: 'top' } }, { wait: 500 },
   saved,
   { eval: "return 'STEP startup ask: reload renderer'" },
 ]

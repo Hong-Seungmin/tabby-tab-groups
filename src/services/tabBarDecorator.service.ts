@@ -222,9 +222,9 @@ export class TabBarDecorator {
             label.style.display = ''
             if (this.vertical) {
                 const container = document.querySelector<HTMLElement>(TABS_CONTAINER)!.getBoundingClientRect()
-                place(label, container.left + 4, r.top - VERTICAL_LABEL_HEIGHT - 3, container.width - 8, VERTICAL_LABEL_HEIGHT)
+                place(label, container.left + 4, r.top - VERTICAL_LABEL_HEIGHT, container.width - 8, VERTICAL_LABEL_HEIGHT)
             } else {
-                place(label, r.left - label.offsetWidth - 5, r.top, null, r.height || head.parentElement!.getBoundingClientRect().height)
+                place(label, r.left - label.offsetWidth, r.top, null, r.height || head.parentElement!.getBoundingClientRect().height)
             }
         }
     }
