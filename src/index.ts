@@ -33,3 +33,4 @@ export default class TabGroupsModule {
 }
 
 export { TabGroupsService, StandbyTabComponent }
+export { TabStateContributor } from './api'

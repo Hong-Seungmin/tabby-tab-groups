@@ -6,6 +6,7 @@ import { StandbyTabComponent } from '../components/standbyTab.component'
 import { UnrestorableTabComponent } from '../components/unrestorableTab.component'
 import { ConnectMode, OpenGroup, OpenMode, TabGroupsConfig } from '../models'
 import { needsStandby } from '../util'
+import { ContributorsService } from './contributors.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { TabGroupsLogService } from './log.service'
@@ -30,6 +31,7 @@ export class GroupOpenerService {
         private store: GroupStoreService,
         private tabOrder: TabOrderService,
         private logger: TabGroupsLogService,
+        private contributors: ContributorsService,
     ) { }
 
     private get cfg (): TabGroupsConfig {
@@ -83,6 +85,9 @@ export class GroupOpenerService {
                 tab = this.wrapIfNeeded(tab)
                 this.runtime.assign(tab, item.group)
                 this.app.addTabRaw(tab)
+                if (!this.isPlaceholder(tab)) {
+                    await this.contributors.apply(tab, item.token)
+                }
                 opened.push(tab)
             }
         })
@@ -189,6 +194,13 @@ export class GroupOpenerService {
         const params = token ? await this.tabRecovery.recoverTab(this.resolveProfiles(token)) : null
         const tab = params ? this.wrapIfNeeded(this.tabsService.create(params)) : this.createUnrestorable(token ?? standby.innerToken)
         this.replaceInPlace(standby, tab)
+        if (params) {
+            await this.contributors.apply(tab, token)
+        }
+    }
+
+    private isPlaceholder (tab: BaseTabComponent): boolean {
+        return tab instanceof StandbyTabComponent || tab instanceof UnrestorableTabComponent
     }
 
     /** 복원 불가 탭에서 [다시 시도] */
@@ -198,7 +210,9 @@ export class GroupOpenerService {
             this.notifications.error('Tab Groups: 여전히 복원할 수 없습니다.')
             return
         }
-        this.replaceInPlace(placeholder, this.wrapIfNeeded(this.tabsService.create(params)))
+        const tab = this.wrapIfNeeded(this.tabsService.create(params))
+        this.replaceInPlace(placeholder, tab)
+        await this.contributors.apply(tab, placeholder.innerToken)
     }
 
     /** 자리표시 탭을 같은 위치·같은 그룹의 탭으로 바꾼다 */

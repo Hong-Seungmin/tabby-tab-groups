@@ -3,6 +3,8 @@ import { AppService, ConfigService, HotkeysService } from 'tabby-core'
 import { TabGroupsCommandProvider } from '../providers/commands.provider'
 import { HOTKEY_MENU, HOTKEY_SAVE_ALL, HOTKEY_SAVE_GROUP, SLOT_COUNT, hotkeySlot } from '../providers/hotkeys.provider'
 import { GroupActionsService } from './groupActions.service'
+import { GroupTransferService } from './groupTransfer.service'
+import { ContributorsService } from './contributors.service'
 import { ExitGuardService } from './exitGuard.service'
 import { GroupDragHandler } from './groupDragHandler.service'
 import { GroupOpenerService } from './groupOpener.service'
@@ -35,6 +37,8 @@ export class TabGroupsService {
         public drag: GroupDragHandler,
         public actions: GroupActionsService,
         public commands: TabGroupsCommandProvider,
+        public transfer: GroupTransferService,
+        public contrib: ContributorsService,
         private hotkeys: HotkeysService,
     ) { }
 
