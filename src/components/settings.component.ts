@@ -68,19 +68,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <span *ngIf="!store.saved.length" class="text-muted">저장된 그룹이 없습니다</span>
             </div>
         </div>
-        <div class="form-line">
-            <div class="header">
-                <div class="title">끄기 전 터미널 출력 다시 보여 주기</div>
-                <div class="description">
-                    켜면 Tabby를 끌 때 각 터미널 탭에 찍혀 있던 글자(스크롤백)도 함께 저장합니다.
-                    다음에 세션을 복원하면 그 글자를 탭 위쪽에 그대로 다시 보여 주고 "* History restored" 표시를 붙인 뒤, 그 아래에서 새 셸·새 접속이 시작됩니다.
-                    화면 기록만 되살릴 뿐, 실행 중이던 프로그램이나 접속 상태는 되살리지 않습니다.
-                    SSH·Telnet 탭은 Tabby 프로필 옵션 "Clear terminal after connection"(기본 켜짐)이 접속 직후 화면을 지우므로, 이 기록을 보려면 해당 프로필에서 그 옵션을 꺼야 합니다.
-                    탭마다 저장 용량이 늘어납니다.
-                </div>
-            </div>
-            <toggle [(ngModel)]="cfg.keepScrollback" (ngModelChange)="save()"></toggle>
-        </div>
 
         <h5 class="mt-4">이전 세션 기록</h5>
         <div class="text-muted mb-2">

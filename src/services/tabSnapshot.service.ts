@@ -19,8 +19,9 @@ export class TabSnapshotService {
         return this.config.store.tabkit
     }
 
-    async captureTab (tab: BaseTabComponent, includeState: boolean): Promise<any | null> {
-        let token = await this.tabRecovery.getFullRecoveryToken(tab, { includeState })
+    /** 화면 내용(스크롤백)은 저장하지 않는다 (0.4.0에서 기능 제거: 지난 화면이 현재 접속처럼 보여 혼동을 준다) */
+    async captureTab (tab: BaseTabComponent): Promise<any | null> {
+        let token = await this.tabRecovery.getFullRecoveryToken(tab, { includeState: false })
         if (!token) {
             return null
         }
@@ -39,7 +40,7 @@ export class TabSnapshotService {
     async captureTabs (tabs: BaseTabComponent[]): Promise<GroupTab[]> {
         const result: GroupTab[] = []
         for (const tab of tabs) {
-            const token = await this.captureTab(tab, false)
+            const token = await this.captureTab(tab)
             if (token) {
                 result.push({ token, connect: this.cfg.connectOnActivate ? 'on-activate' : 'immediate' })
             }

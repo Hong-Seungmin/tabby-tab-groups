@@ -30,10 +30,10 @@
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
     } else if (a.dragEl) {
       // 임의의 요소를 다른 요소 위치로 끈다 (설정 목록 등). to.edge: 'top' | 'bottom'
-      const center = async js => ev(`(() => { const e = (${js}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height] })()`)
+      const center = async js => ev(`(() => { const e = (${js}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height, b.width] })()`)
       const f = await center(a.dragEl.from), t = await center(a.dragEl.to)
       if (!f || !t) { console.log('DRAG ELEMENT NOT FOUND'); continue }
-      const tx = t[0], ty = a.dragEl.edge === 'top' ? t[1] - t[2] * 0.4 : t[1] + t[2] * 0.4
+      const tx = a.dragEl.axis === 'x' ? (a.dragEl.edge === 'left' ? t[0] - t[3] * 0.4 : t[0] + t[3] * 0.4) : t[0], ty = a.dragEl.axis === 'x' ? f[1] : (a.dragEl.edge === 'top' ? t[1] - t[2] * 0.4 : t[1] + t[2] * 0.4)
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: f[0], y: f[1] })
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: f[0], y: f[1], button: 'left', clickCount: 1 })
       for (let i = 1; i <= 15; i++) {
@@ -41,6 +41,20 @@
         await new Promise(r => setTimeout(r, 40))
       }
       await new Promise(r => setTimeout(r, 250))
+      if (a.dragEl.midEval) {
+        // 놓기 전 상태(미리보기) 확인
+        console.log('MID:', JSON.stringify(await ev(`(async () => { ${a.dragEl.midEval} })()`)))
+      }
+      if (a.dragEl.midShot) {
+        // 놓기 전 화면 캡처 (미리보기 확인용)
+        const shot = await send('Page.captureScreenshot', { format: 'png' })
+        require('fs').writeFileSync(a.dragEl.midShot, Buffer.from(shot.result.data, 'base64'))
+        console.log('MID SHOT:', a.dragEl.midShot)
+      }
+      if (a.dragEl.cancel) {
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+      }
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: ty, button: 'left', clickCount: 1 })
       console.log('dragged element')
     } else if (a.drag) {
@@ -49,8 +63,8 @@
       if (!f || !t) { console.log('DRAG TARGET NOT FOUND', a.drag.from, a.drag.to); continue }
       let sx = f[0] + f[2] / 2, sy = f[1] + f[3] / 2
       if (a.drag.byChip) {
-        // 그룹 이름표를 잡고 끈다
-        const c = await ev(`(() => { const h = document.querySelectorAll('app-root .tabs > tab-header')[${a.drag.from}]; const chip = h && h.querySelector('.tg-chip'); if (!chip) return null; const b = chip.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
+        // 그룹 이름표(탭바 위 레이어)를 잡고 끈다
+        const c = await ev(`(() => { const s = window.__tabkit; const g = s.groupOf(s.app.tabs[${a.drag.from}]); const chip = g && s.decorator.labelOf(g.instanceId); if (!chip) return null; const b = chip.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
         if (!c) { console.log('CHIP NOT FOUND', a.drag.from); continue }
         sx = c[0]; sy = c[1]
       }

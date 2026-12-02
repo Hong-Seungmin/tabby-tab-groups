@@ -20,14 +20,14 @@ module.exports = [
   { eval: "const s=window.__tabkit; s.zone.run(() => s.runtime.removeFromGroup(s.app.tabs[1])); document.body.click(); await new Promise(r=>setTimeout(r,600)); return 'removed'" }, st,
   ...setup,
   { eval: "return 'CHECK 4: chip does not overlap the tab title; header padded by chip width'" },
-  { eval: `const h=document.querySelectorAll('app-root .tabs > tab-header')[0]; const chip=h.querySelector('.tg-chip'); const name=h.querySelector('.name');
+  { eval: `const h=document.querySelectorAll('app-root .tabs > tab-header')[0]; const chip=document.querySelector('#tabkit-overlay .tk-label'); const name=h.querySelector('.name');
      const c=chip.getBoundingClientRect(), n=name.getBoundingClientRect();
      return { chip: chip.innerText, chipRight: Math.round(c.right), titleLeft: Math.round(n.left), overlap: c.right > n.left + 1, chipHeight: Math.round(c.height), padding: getComputedStyle(h).paddingLeft }` },
   { eval: "return 'CHECK 5: click anywhere on chip toggles collapse'" },
-  { click: { js: "document.querySelector('app-root .tabs > tab-header .tg-chip')" } }, { wait: 600 },
-  { eval: "return { chip: document.querySelector('.tg-chip').innerText, hidden: document.querySelectorAll('tab-header.tg-hidden').length }" },
-  { click: { js: "document.querySelector('app-root .tabs > tab-header .tg-chip')" } }, { wait: 600 },
-  { eval: "return { chip: document.querySelector('.tg-chip').innerText, hidden: document.querySelectorAll('tab-header.tg-hidden').length }" },
+  { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 600 },
+  { eval: "return { chip: document.querySelector('#tabkit-overlay .tk-label').innerText, hidden: document.querySelectorAll('tab-header.tg-hidden').length }" },
+  { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 600 },
+  { eval: "return { chip: document.querySelector('#tabkit-overlay .tk-label').innerText, hidden: document.querySelectorAll('tab-header.tg-hidden').length }" },
   { eval: "return 'CHECK 6: drag group by chip past t4 -> whole group moves'" },
   { drag: { from: 0, to: 3, side: 'after', byChip: true } }, { wait: 1200 }, st,
   { eval: "return 'CHECK 7: drag first tab body (not chip) out of group -> that tab leaves the group'" },

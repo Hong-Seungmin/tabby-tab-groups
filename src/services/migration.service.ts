@@ -66,6 +66,11 @@ export class MigrationService {
             delete raw[LEGACY_CONFIG_KEY]
             changed = true
         }
+        // 0.4.0에서 없앤 옵션
+        if (raw.tabkit && 'keepScrollback' in raw.tabkit) {
+            delete raw.tabkit.keepScrollback
+            changed = true
+        }
         const hotkeys = raw.hotkeys ?? {}
         for (const [from, to] of Object.entries(LEGACY_HOTKEYS)) {
             if (from in hotkeys) {

@@ -137,7 +137,7 @@ export class GroupOpenerService {
      * 저장된 프로필 참조 해석 (기획서 §5.2).
      * 토큰에는 저장 당시 프로필 복사본이 들어 있다. 같은 id의 프로필이 지금도 있으면 현재 값을 쓰고
      * (호스트·포트 등을 바꾼 경우 반영), 작업 폴더처럼 탭에서 바뀐 값만 저장본에서 가져온다.
-     * 프로필이 지워졌으면 저장본을 그대로 쓴다.
+     * 프로필이 지워졌으면 저장본을 그대로 쓴다. 저장된 화면 내용(savedState)은 버린다.
      */
     resolveProfiles (token: any): any {
         const profiles: any[] = this.config.store.profiles ?? []
@@ -146,6 +146,12 @@ export class GroupOpenerService {
                 return node
             }
             const out = { ...node }
+            // 이전 버전에서 저장된 화면 내용은 쓰지 않는다 ("History restored"로 지난 화면이 현재 접속처럼 보이지 않도록)
+            delete out.savedState
+            if (out.profile?.options?.restoreFromPTYID) {
+                out.profile = { ...out.profile, options: { ...out.profile.options } }
+                delete out.profile.options.restoreFromPTYID
+            }
             if (out.profile?.id) {
                 const current = profiles.find(p => p.id === out.profile.id)
                 if (current) {

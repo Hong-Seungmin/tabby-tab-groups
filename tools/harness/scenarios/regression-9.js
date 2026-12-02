@@ -6,14 +6,12 @@ module.exports = [
   { eval: "const s=window.__tabkit; for (const t of [...s.app.tabs]) t.destroy(); document.body.click(); await new Promise(r=>setTimeout(r,800)); const btn=[...document.querySelectorAll('button.btn-tab-bar')][0]; for (let i=0; i<12 && s.app.tabs.length<4; i++) { btn.click(); await new Promise(r=>setTimeout(r,1500)) } if (s.app.tabs.length !== 4) throw new Error('tabs=' + s.app.tabs.length); s.app.tabs.forEach((t,i)=>{ t.customTitle='t'+(i+1) }); s.cfg.saved=[]; await s.config.save(); await s.zone.run(() => s.store.saveTabsAsGroup('운영', s.app.tabs.slice(0,3))); s.zone.run(() => s.app.selectTab(s.app.tabs[1])); document.body.click(); await new Promise(r=>setTimeout(r,800)); return 'setup'" },
   st,
   { eval: "return 'CHECK 1: collapse while a group tab is active -> only the label remains, active moves outside'" },
-  { click: { js: "document.querySelector('app-root .tabs > tab-header .tg-chip')" } }, { wait: 800 },
-  { eval: `const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; const head=hs[0]; const chip=head.querySelector('.tg-chip');
-     const visibleChildren=[...head.children].filter(c => c !== chip && getComputedStyle(c).display !== 'none').length;
-     return { headWidth: Math.round(head.getBoundingClientRect().width), chipWidth: Math.round(chip.getBoundingClientRect().width), visibleChildrenBesideChip: visibleChildren,
-              hiddenTabs: hs.filter(h => getComputedStyle(h).display === 'none').length, chip: chip.innerText.replace(/\\s+/g,' ') }` },
+  { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 800 },
+  { eval: `const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; const head=hs[0]; const label=document.querySelector('#tabkit-overlay .tk-label');
+     return { headWidth: Math.round(head.getBoundingClientRect().width), headOpacity: getComputedStyle(head).opacity, labelVisible: label.getBoundingClientRect().width > 0, hiddenTabs: hs.filter(h => getComputedStyle(h).display === 'none').length, label: label.innerText.replace(/\s+/g,' ') }` },
   st,
   { eval: "return 'CHECK 2: click the label again -> expands'" },
-  { click: { js: "document.querySelector('app-root .tabs > tab-header .tg-chip')" } }, { wait: 800 },
+  { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 800 },
   { eval: "const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; return { hiddenTabs: hs.filter(h => getComputedStyle(h).display === 'none').length, headTitleVisible: getComputedStyle(hs[0].querySelector('.name')).display !== 'none' }" },
   { eval: "return 'CHECK 3: context menu layout'" },
   { eval: `const s=window.__tabkit; const g = await s.contextMenu.getItems(s.app.tabs[1], true); const f = await s.contextMenu.getItems(s.app.tabs[3], true); return { grouped: ${labels('g[0].submenu')}, free: ${labels('f[0].submenu')} }` },

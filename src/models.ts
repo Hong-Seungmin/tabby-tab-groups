@@ -56,6 +56,4 @@ export interface TabKitConfig {
     connectOnActivate: boolean
     /** 그룹 첫 탭을 끌면 그룹 전체가 이동 */
     dragGroupByHead: boolean
-    /** 마지막 세션에 스크롤백 포함 */
-    keepScrollback: boolean
 }

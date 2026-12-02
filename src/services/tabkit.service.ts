@@ -9,6 +9,7 @@ import { GroupTransferService } from './groupTransfer.service'
 import { ContributorsService } from './contributors.service'
 import { ExitGuardService } from './exitGuard.service'
 import { GroupDragHandler } from './groupDragHandler.service'
+import { GroupLabelDragService } from './groupLabelDrag.service'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -37,6 +38,7 @@ export class TabKitService {
         public exitGuard: ExitGuardService,
         public decorator: TabBarDecorator,
         public drag: GroupDragHandler,
+        public labelDrag: GroupLabelDragService,
         public actions: GroupActionsService,
         public commands: TabKitCommandProvider,
         public transfer: GroupTransferService,
@@ -56,6 +58,7 @@ export class TabKitService {
         const migrated = this.config.ready$.toPromise().then(() => this.migration.migrateConfig()).catch(e => this.logger.log('migrate-config-failed', String(e)))
         this.decorator.install()
         this.drag.install()
+        this.labelDrag.install()
         this.exitGuard.install()
         this.sessionRestore.init(migrated)
         this.hotkeys.hotkey$.subscribe(id => this.onHotkey(id))
@@ -94,6 +97,6 @@ export class TabKitService {
     groupMembers (id: string): any[] { return this.runtime.groupMembers(id) }
     saveTabsAsGroup (name: string, tabs: any[]): Promise<any> { return this.store.saveTabsAsGroup(name, tabs) }
     openGroup (id: string, mode?: 'append' | 'replace'): Promise<void> { return this.opener.openGroup(id, mode) }
-    captureTab (tab: any, includeState: boolean): Promise<any> { return this.snapshot.captureTab(tab, includeState) }
+    captureTab (tab: any): Promise<any> { return this.snapshot.captureTab(tab) }
     removeFromGroup (tab: any): void { this.runtime.removeFromGroup(tab) }
 }
