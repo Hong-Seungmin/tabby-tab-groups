@@ -69,4 +69,23 @@ export function tokenForProfile (profile: any): any {
     }
 }
 
-
+/** 같은 원소 집합에서 한 원소만 이동했을 때 그 원소를 찾는다 */
+export function findMovedItem<T> (before: T[], after: T[]): T | null {
+    if (before.length !== after.length || before.length < 2) {
+        return null
+    }
+    if (!before.every(x => after.includes(x))) {
+        return null
+    }
+    if (before.every((x, i) => after[i] === x)) {
+        return null
+    }
+    for (const candidate of before) {
+        const b = before.filter(x => x !== candidate)
+        const a = after.filter(x => x !== candidate)
+        if (b.every((x, i) => a[i] === x)) {
+            return candidate
+        }
+    }
+    return null
+}
