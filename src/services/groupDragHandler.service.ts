@@ -6,6 +6,9 @@ import { GroupRuntimeService } from './groupRuntime.service'
 import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
 
+/** pane 끌어내기가 끝난 뒤 Tabby의 후속 변경이 모두 끝나기를 기다리는 시간 */
+const PANE_DRAG_SETTLE_MS = 150
+
 /**
  * 그룹 이동 (F12).
  * Tabby 기본 드래그가 끝난 뒤 이동한 탭을 찾는다.
@@ -18,6 +21,8 @@ import { TabOrderService } from './tabOrder.service'
 @Injectable({ providedIn: 'root' })
 export class GroupDragHandler {
     private installed = false
+    /** 분할 탭의 pane을 끌어내는 중 (탭바에 없던 탭이 새 탭이 된다) */
+    private paneDrag: { before: BaseTabComponent[], finishing: boolean } | null = null
     /** 마지막으로 마우스를 누른 탭 (드래그 대상 판정용) */
     private pressedTab: BaseTabComponent | null = null
 
@@ -39,6 +44,26 @@ export class GroupDragHandler {
         }
         this.installed = true
         this.app.tabsChanged$.subscribe(() => this.onTabsChanged())
+        // Tabby가 탭·pane 드래그의 시작(탭)과 끝(null)을 알린다
+        this.app.tabDragActive$.subscribe(tab => {
+            if (tab && !this.app.tabs.includes(tab)) {
+                this.paneDrag = { before: [...this.app.tabs], finishing: false }
+            } else if (!tab && this.paneDrag && !this.paneDrag.finishing) {
+                // Tabby는 드래그 종료(null)를 탭 배열을 마지막으로 옮기기 "전"에 한 번, 끝난 뒤 한 번 더 알린다.
+                // 모든 변경이 끝난 뒤 한 번만 정리하도록 잠시 기다린다 (그동안 들어오는 변경은 무시)
+                this.paneDrag.finishing = true
+                const before = this.paneDrag.before
+                setTimeout(() => {
+                    this.paneDrag = null
+                    try {
+                        this.finishPaneDrag(before)
+                    } catch (e) {
+                        console.error('[tabkit] pane drag cleanup failed', e)
+                        this.tabOrder.resync()
+                    }
+                }, PANE_DRAG_SETTLE_MS)
+            }
+        })
         document.addEventListener('mousedown', e => this.onPointerDown(e), true)
         document.addEventListener('touchstart', e => this.onPointerDown(e), true)
     }
@@ -69,7 +94,8 @@ export class GroupDragHandler {
     }
 
     private onTabsChanged (): void {
-        if (this.tabOrder.isSuspended) {
+        if (this.tabOrder.isSuspended || this.paneDrag) {
+            // pane 끌어내기 중에는 Tabby가 탭 배열을 여러 번 바꾼다. 끝난 뒤 finishPaneDrag에서 한 번에 정리한다
             return
         }
         const before = this.tabOrder.lastOrder
@@ -100,6 +126,36 @@ export class GroupDragHandler {
             this.logger.log('tab-left-group', { group: this.runtime.groups.get(gid)?.name })
         }
         return false
+    }
+
+    /**
+     * 분할 탭의 pane을 탭바로 끌어내 새 탭이 된 뒤 정리한다.
+     * Tabby 1.0.234는 이때 탭 배열에서 pane의 원래 위치(분할 안의 순서)를 탭 순서로 착각해
+     * 엉뚱한 탭 하나를 놓은 자리로 옮긴다. 그 탭을 제자리로 돌리고 새 탭을 놓은 자리에 넣는다.
+     * (이 정리를 하지 않으면 엉뚱하게 옮겨진 탭이 "그룹 밖으로 끌려 나간" 것으로 판정돼 그룹에서 빠졌다)
+     */
+    private finishPaneDrag (before: BaseTabComponent[]): void {
+        const after = [...this.app.tabs]
+        const created = after.filter(t => !before.includes(t))
+        const beforeExisting = before.filter(t => after.includes(t))
+        const afterExisting = after.filter(t => before.includes(t))
+        let order = after
+        if (created.length === 1) {
+            const moved = findMovedCandidates(beforeExisting, afterExisting)[0]
+            if (moved) {
+                const dropIndex = Math.min(after.indexOf(moved), beforeExisting.length)
+                order = [...beforeExisting]
+                order.splice(dropIndex, 0, created[0])
+                this.logger.log('pane-out-order-fixed', { misplaced: moved.customTitle || moved.title, at: dropIndex })
+            }
+        }
+        if (order.some((t, i) => this.app.tabs[i] !== t)) {
+            this.tabOrder.applyOrder(order)
+        }
+        // 새 탭은 같은 그룹 탭 사이에 놓였을 때만 그 그룹에 들어간다
+        this.joinNewTabs(beforeExisting, [...this.app.tabs])
+        this.tabOrder.resync()
+        this.runtime.normalize()
     }
 
     /** 새로 열린 탭이 그룹 한가운데에 들어갔다면 그 그룹에 합류시킨다 */

@@ -6,6 +6,9 @@ import { GroupStoreService } from './groupStore.service'
 import { TabKitLogService } from './log.service'
 import { SessionRestoreService } from './sessionRestore.service'
 
+/** 종료 전 저장이 이보다 오래 걸리면 저장을 기다리지 않고 창을 닫는다 (닫기가 막히지 않도록) */
+const EXIT_SAVE_TIMEOUT_MS = 3000
+
 /**
  * 종료 직전 저장 (F1 마지막 세션, F10 종료 시 그룹 저장).
  * 창 닫기 버튼·메뉴 종료가 모두 AppService.closeWindow()를 지나므로 그 앞에서 저장한다.
@@ -36,7 +39,13 @@ export class ExitGuardService {
         const original = app.closeWindow.bind(app)
         app.closeWindow = async () => {
             try {
-                await this.beforeExit()
+                const result = await Promise.race([
+                    this.beforeExit().then(() => 'saved'),
+                    new Promise<string>(resolve => setTimeout(() => resolve('timeout'), EXIT_SAVE_TIMEOUT_MS)),
+                ])
+                if (result === 'timeout') {
+                    console.warn('[tabkit] exit save timed out; closing anyway')
+                }
             } catch (e) {
                 console.error('[tabkit] exit save failed', e)
             }
