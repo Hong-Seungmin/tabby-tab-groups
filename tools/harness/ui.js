@@ -13,7 +13,7 @@
       const q = a.click.js ? `(${a.click.js})` : typeof a.click === 'string'
         ? `document.querySelector(${JSON.stringify(a.click)})`
         : `[...document.querySelectorAll(${JSON.stringify(a.click.sel || 'button, .list-group-item, a, tab-header, .dropdown-item')})].find(e => e.innerText && e.innerText.replace(/\\s+/g,'').includes(${JSON.stringify(a.click.text.replace(/\s+/g, ''))}))`
-      const r = await ev(`(() => { const e = ${q}; if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width/2, b.y + b.height/2] })()`)
+      const r = await ev(`(() => { const e = ${q}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width/2, b.y + b.height/2] })()`)
       if (!r) { console.log('NOT FOUND', JSON.stringify(a.click)); continue }
       const button = a.right ? 'right' : 'left'
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])

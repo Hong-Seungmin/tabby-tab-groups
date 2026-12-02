@@ -3,6 +3,7 @@ import {
     AppService, BaseTabComponent, ConfigService, NotificationsService, SplitTabComponent, TabRecoveryService, TabsService,
 } from 'tabby-core'
 import { StandbyTabComponent } from '../components/standbyTab.component'
+import { UnrestorableTabComponent } from '../components/unrestorableTab.component'
 import { ConnectMode, OpenGroup, OpenMode, TabGroupsConfig } from '../models'
 import { needsStandby } from '../util'
 import { GroupRuntimeService } from './groupRuntime.service'
@@ -105,14 +106,60 @@ export class GroupOpenerService {
             this.logger.log('standby-created', item.token.tabCustomTitle || item.token.tabTitle)
             return tab
         }
-        const params = await this.tabRecovery.recoverTab(item.token)
+        const token = this.resolveProfiles(item.token)
+        const params = await this.tabRecovery.recoverTab(token)
         if (!params) {
-            // F9(복원 불가 탭)는 M1에서 구현. 지금은 알림만 띄운다.
-            this.logger.log('recover-failed', item.token?.type)
-            this.notifications.error(`Tab Groups: 복원할 수 없는 탭 (${item.token?.type})`)
-            return null
+            return this.createUnrestorable(item.token)
         }
         return this.tabsService.create(params)
+    }
+
+    /** 복원 불가 탭 (F9): 토큰을 버리지 않고 자리표시로 연다 */
+    private createUnrestorable (token: any): BaseTabComponent {
+        this.logger.log('recover-failed', token?.type)
+        return this.tabsService.create({
+            type: UnrestorableTabComponent,
+            inputs: {
+                innerToken: token,
+                customTitle: token.tabCustomTitle || '',
+                color: token.tabColor ?? null,
+                pinned: token.tabPinned ?? false,
+            },
+        })
+    }
+
+    /**
+     * 저장된 프로필 참조 해석 (기획서 §5.2).
+     * 토큰에는 저장 당시 프로필 복사본이 들어 있다. 같은 id의 프로필이 지금도 있으면 현재 값을 쓰고
+     * (호스트·포트 등을 바꾼 경우 반영), 작업 폴더처럼 탭에서 바뀐 값만 저장본에서 가져온다.
+     * 프로필이 지워졌으면 저장본을 그대로 쓴다.
+     */
+    resolveProfiles (token: any): any {
+        const profiles: any[] = this.config.store.profiles ?? []
+        const walk = (node: any): any => {
+            if (!node || typeof node !== 'object') {
+                return node
+            }
+            const out = { ...node }
+            if (out.profile?.id) {
+                const current = profiles.find(p => p.id === out.profile.id)
+                if (current) {
+                    const fresh = JSON.parse(JSON.stringify(current))
+                    out.profile = {
+                        ...fresh,
+                        options: {
+                            ...fresh.options,
+                            ...out.profile.options?.cwd ? { cwd: out.profile.options.cwd } : {},
+                        },
+                    }
+                }
+            }
+            if (Array.isArray(out.children)) {
+                out.children = out.children.map(walk)
+            }
+            return out
+        }
+        return walk(token)
     }
 
     activateAfterOpen (opened: BaseTabComponent[], activeIndex: number): void {
@@ -137,22 +184,33 @@ export class GroupOpenerService {
         }
         standby.activating = true
         this.logger.log('standby-activate', { title: standby.customTitle || standby.title, reason })
+        // 대기 중에 사용자가 바꾼 이름·색을 반영하려고 전체 토큰을 다시 만든다
         const token = await this.tabRecovery.getFullRecoveryToken(standby, { includeState: false })
-        const params = token ? await this.tabRecovery.recoverTab(token) : null
+        const params = token ? await this.tabRecovery.recoverTab(this.resolveProfiles(token)) : null
+        const tab = params ? this.wrapIfNeeded(this.tabsService.create(params)) : this.createUnrestorable(token ?? standby.innerToken)
+        this.replaceInPlace(standby, tab)
+    }
+
+    /** 복원 불가 탭에서 [다시 시도] */
+    async retryUnrestorable (placeholder: UnrestorableTabComponent): Promise<void> {
+        const params = await this.tabRecovery.recoverTab(this.resolveProfiles(placeholder.innerToken))
         if (!params) {
-            standby.activating = false
-            this.logger.log('standby-activate-failed', token?.type)
+            this.notifications.error('Tab Groups: 여전히 복원할 수 없습니다.')
             return
         }
-        const tab = this.wrapIfNeeded(this.tabsService.create(params))
-        this.runtime.transferMembership(standby, tab)
-        this.app.addTabRaw(tab, this.app.tabs.indexOf(standby) + 1)
-        standby.destroy()
+        this.replaceInPlace(placeholder, this.wrapIfNeeded(this.tabsService.create(params)))
+    }
+
+    /** 자리표시 탭을 같은 위치·같은 그룹의 탭으로 바꾼다 */
+    private replaceInPlace (placeholder: BaseTabComponent, tab: BaseTabComponent): void {
+        this.runtime.transferMembership(placeholder, tab)
+        this.app.addTabRaw(tab, this.app.tabs.indexOf(placeholder) + 1)
+        placeholder.destroy()
     }
 
     /** 최상위 탭은 Tabby 관례대로 SplitTabComponent로 감싼다 (openNewTab과 같은 동작) */
     wrapIfNeeded (tab: BaseTabComponent): BaseTabComponent {
-        if (tab instanceof SplitTabComponent || tab instanceof StandbyTabComponent) {
+        if (tab instanceof SplitTabComponent || tab instanceof StandbyTabComponent || tab instanceof UnrestorableTabComponent) {
             return tab
         }
         const split = this.tabsService.create({ type: SplitTabComponent }) as SplitTabComponent

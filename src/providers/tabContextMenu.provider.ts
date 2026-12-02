@@ -3,9 +3,7 @@ import { BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 't
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
-import { GROUP_COLORS } from '../util'
-
-const COLOR_NAMES = ['빨강', '주황', '노랑', '초록', '청록', '파랑', '보라', '분홍']
+import { GROUP_COLOR_NAMES, GROUP_COLORS } from '../util'
 
 /** 탭 우클릭 메뉴: 그룹 저장·이름·색 변경·빼기·닫기, 그룹에 추가 */
 @Injectable()
@@ -52,7 +50,7 @@ export class TabGroupsContextMenuProvider extends TabContextMenuItemProvider {
                     {
                         label: '그룹 색',
                         submenu: GROUP_COLORS.map((color, i) => ({
-                            label: COLOR_NAMES[i],
+                            label: GROUP_COLOR_NAMES[i],
                             type: 'radio' as const,
                             checked: group.color === color,
                             click: () => this.runtime.recolor(group.instanceId, color),
