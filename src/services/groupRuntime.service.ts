@@ -84,6 +84,36 @@ export class GroupRuntimeService {
         }
     }
 
+    /** 그룹 접기/펼치기. 접을 때 활성 탭이 숨겨질 탭이면 첫 탭으로 옮긴다 */
+    setCollapsed (instanceId: string, collapsed: boolean): void {
+        const g = this.groups.get(instanceId)
+        if (!g || !!g.collapsed === collapsed) {
+            return
+        }
+        g.collapsed = collapsed
+        if (collapsed) {
+            const members = this.groupMembers(instanceId)
+            const active = this.app.activeTab
+            if (active && members.includes(active) && members[0] !== active) {
+                this.app.selectTab(members[0])
+            }
+        }
+        this.changed$.next()
+    }
+
+    toggleCollapsed (instanceId: string): void {
+        const g = this.groups.get(instanceId)
+        if (g) {
+            this.setCollapsed(instanceId, !g.collapsed)
+        }
+    }
+
+    /** 접힌 그룹에서 숨겨진 탭인지 (첫 탭은 보인다) */
+    isHidden (tab: BaseTabComponent): boolean {
+        const g = this.groupOf(tab)
+        return !!g?.collapsed && this.groupMembers(g.instanceId)[0] !== tab
+    }
+
     recolor (instanceId: string, color: string): void {
         const g = this.groups.get(instanceId)
         if (g) {

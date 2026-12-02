@@ -5,6 +5,7 @@ export const SLOT_COUNT = 9
 export const HOTKEY_MENU = 'tab-groups-menu'
 export const HOTKEY_SAVE_ALL = 'tab-groups-save-all'
 export const HOTKEY_SAVE_GROUP = 'tab-groups-save-group'
+export const HOTKEY_TOGGLE_COLLAPSE = 'tab-groups-toggle-collapse'
 export const hotkeySlot = (n: number): string => `tab-groups-open-${n}`
 
 /**
@@ -18,6 +19,7 @@ export class TabGroupsHotkeyProvider extends HotkeyProvider {
             { id: HOTKEY_MENU, name: 'Tab Groups: 메뉴 열기' },
             { id: HOTKEY_SAVE_ALL, name: 'Tab Groups: 모든 탭을 그룹으로 저장' },
             { id: HOTKEY_SAVE_GROUP, name: 'Tab Groups: 현재 그룹 저장' },
+            { id: HOTKEY_TOGGLE_COLLAPSE, name: 'Tab Groups: 현재 그룹 접기/펼치기' },
             ...Array.from({ length: SLOT_COUNT }, (_, i) => ({
                 id: hotkeySlot(i + 1),
                 name: `Tab Groups: ${i + 1}번 그룹 열기`,
@@ -31,5 +33,6 @@ export const HOTKEY_DEFAULTS: Record<string, string[]> = {
     [HOTKEY_MENU]: [],
     [HOTKEY_SAVE_ALL]: [],
     [HOTKEY_SAVE_GROUP]: [],
+    [HOTKEY_TOGGLE_COLLAPSE]: [],
     ...Object.fromEntries(Array.from({ length: SLOT_COUNT }, (_, i) => [hotkeySlot(i + 1), []])),
 }

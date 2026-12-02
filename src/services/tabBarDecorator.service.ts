@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core'
+import { Injectable, NgZone } from '@angular/core'
 import { AppService } from 'tabby-core'
+import { OpenGroup } from '../models'
 import { GROUP_STYLE } from '../style'
 import { GroupRuntimeService } from './groupRuntime.service'
 
@@ -19,6 +20,7 @@ export class TabBarDecorator {
     constructor (
         private app: AppService,
         private runtime: GroupRuntimeService,
+        private zone: NgZone,
     ) { }
 
     install (): void {
@@ -33,6 +35,13 @@ export class TabBarDecorator {
 
         this.runtime.changed$.subscribe(() => this.queue())
         this.app.tabsChanged$.subscribe(() => this.queue())
+        // 접힌 그룹의 숨겨진 탭이 (단축키 등으로) 활성화되면 그룹을 펼친다
+        this.app.activeTabChange$.subscribe(tab => {
+            if (tab && this.runtime.isHidden(tab)) {
+                this.runtime.setCollapsed(this.runtime.groupIdOf(tab)!, false)
+            }
+            this.queue()
+        })
 
         const observer = new MutationObserver(() => this.queue())
         const attach = () => {
@@ -68,21 +77,69 @@ export class TabBarDecorator {
             return
         }
         headers.forEach((el, i) => {
-            const gid = this.runtime.groupIdOf(tabs[i])
+            const tab = tabs[i]
+            const gid = this.runtime.groupIdOf(tab)
             const group = gid ? this.runtime.groups.get(gid) : null
             const prev = i > 0 ? this.runtime.groupIdOf(tabs[i - 1]) : undefined
             const next = i < tabs.length - 1 ? this.runtime.groupIdOf(tabs[i + 1]) : undefined
-            el.classList.toggle('tg-in-group', !!group)
-            el.classList.toggle('tg-group-start', !!group && prev !== gid)
-            el.classList.toggle('tg-group-end', !!group && next !== gid)
+            const isStart = !!group && prev !== gid
+            const hidden = !!group && this.runtime.isHidden(tab)
+            const collapsedHead = !!group?.collapsed && isStart
+            setClass(el, 'tg-in-group', !!group)
+            setClass(el, 'tg-group-start', isStart)
+            setClass(el, 'tg-group-end', !!group && next !== gid)
+            setClass(el, 'tg-hidden', hidden)
+            setClass(el, 'tg-collapsed', collapsedHead)
             if (group) {
-                el.style.setProperty('--tg-color', group.color)
-                el.setAttribute('data-tg-label', group.name)
-                el.setAttribute('title', `[${group.name}] ${tabs[i].customTitle || tabs[i].title}`)
+                if (el.style.getPropertyValue('--tg-color') !== group.color) {
+                    el.style.setProperty('--tg-color', group.color)
+                }
+                const title = `[${group.name}] ${tab.customTitle || tab.title}`
+                if (el.getAttribute('title') !== title) {
+                    el.setAttribute('title', title)
+                }
             } else {
                 el.style.removeProperty('--tg-color')
-                el.removeAttribute('data-tg-label')
             }
+            this.updateChip(el, isStart ? group! : null)
         })
+    }
+
+    /** 그룹 첫 탭에 이름표를 단다. 클릭하면 그룹을 접거나 편다 */
+    private updateChip (el: HTMLElement, group: OpenGroup | null): void {
+        let chip = el.querySelector<HTMLElement>(':scope > .tg-chip')
+        if (!group) {
+            chip?.remove()
+            return
+        }
+        if (!chip) {
+            chip = document.createElement('span')
+            chip.className = 'tg-chip'
+            // 탭 선택·드래그 시작으로 이어지지 않게 막는다
+            chip.addEventListener('mousedown', e => e.stopPropagation())
+            chip.addEventListener('click', e => {
+                e.stopPropagation()
+                e.preventDefault()
+                const id = chip!.dataset.groupId
+                if (id) {
+                    this.zone.run(() => this.runtime.toggleCollapsed(id))
+                }
+            })
+            el.prepend(chip)
+        }
+        const count = this.runtime.groupMembers(group.instanceId).length
+        const text = group.collapsed ? `▸ ${group.name} (${count})` : group.name
+        if (chip.textContent !== text) {
+            chip.textContent = text
+        }
+        chip.dataset.groupId = group.instanceId
+        chip.title = group.collapsed ? '클릭하면 그룹을 펼칩니다' : '클릭하면 그룹을 접습니다'
+    }
+}
+
+/** 값이 같으면 DOM을 건드리지 않는다 (MutationObserver가 다시 깨어나지 않도록) */
+function setClass (el: HTMLElement, name: string, on: boolean): void {
+    if (el.classList.contains(name) !== on) {
+        el.classList.toggle(name, on)
     }
 }

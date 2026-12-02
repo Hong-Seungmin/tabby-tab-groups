@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { TabGroupsConfig } from '../models'
-import { findMovedItem } from '../util'
+import { findMovedCandidates } from '../util'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { TabGroupsLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
@@ -9,12 +9,18 @@ import { TabOrderService } from './tabOrder.service'
 /**
  * 그룹 이동 (F12).
  * Tabby 기본 드래그가 끝난 뒤 이동한 탭을 찾는다.
- * - 그룹 첫 탭이면 나머지 멤버를 바로 뒤로 붙여 그룹 전체를 옮긴다.
- * - 아니면 Chrome 탭 그룹처럼 이웃 탭에 따라 합류·이탈을 정한다.
+ * - 그룹 첫 탭을 그룹 밖으로 옮기면 나머지 멤버를 바로 뒤로 붙여 그룹 전체를 옮긴다.
+ *   (그룹 안에서 옮기면 그 탭만 자리를 바꾼다)
+ * - 그 밖에는 Chrome 탭 그룹처럼 이웃 탭에 따라 합류·이탈을 정한다.
+ *
+ * 이웃한 두 탭이 자리를 바꾸면 "X가 왼쪽으로"와 "A가 오른쪽으로"가 같은 결과라 순서만으로는
+ * 누가 끌렸는지 알 수 없다. 그래서 탭 머리를 누른 순간 그 탭을 기록해 두고 판정에 쓴다.
  */
 @Injectable({ providedIn: 'root' })
 export class GroupDragHandler {
     private installed = false
+    /** 마지막으로 마우스를 누른 탭 (드래그 대상 판정용) */
+    private pressedTab: BaseTabComponent | null = null
 
     constructor (
         private app: AppService,
@@ -34,6 +40,33 @@ export class GroupDragHandler {
         }
         this.installed = true
         this.app.tabsChanged$.subscribe(() => this.onTabsChanged())
+        document.addEventListener('mousedown', e => this.onPointerDown(e), true)
+        document.addEventListener('touchstart', e => this.onPointerDown(e), true)
+    }
+
+    private onPointerDown (event: Event): void {
+        const header = (event.target as HTMLElement | null)?.closest?.('tab-header')
+        if (!header) {
+            return
+        }
+        const headers = Array.from(document.querySelectorAll('app-root .tabs > tab-header'))
+            .filter(h => !h.classList.contains('ng-animating'))
+        const index = headers.indexOf(header)
+        this.pressedTab = index >= 0 && headers.length === this.app.tabs.length ? this.app.tabs[index] : null
+    }
+
+    /** 이동 후보 중 실제로 끌린 탭을 고른다 */
+    private pickMoved (before: BaseTabComponent[], after: BaseTabComponent[]): BaseTabComponent | null {
+        const candidates = findMovedCandidates(before, after)
+        if (!candidates.length) {
+            return null
+        }
+        const pressed = this.pressedTab
+        this.pressedTab = null
+        if (pressed && candidates.includes(pressed)) {
+            return pressed
+        }
+        return candidates[0]
     }
 
     private onTabsChanged (): void {
@@ -42,7 +75,7 @@ export class GroupDragHandler {
         }
         const before = this.tabOrder.lastOrder
         const after = [...this.app.tabs]
-        const moved = findMovedItem(before, after)
+        const moved = this.pickMoved(before, after)
         if (moved) {
             if (this.handleMove(moved, before, after)) {
                 return
@@ -59,7 +92,12 @@ export class GroupDragHandler {
         const gid = this.runtime.groupIdOf(moved)
         const isHead = gid && before.find(t => this.runtime.groupIdOf(t) === gid) === moved
         const memberCount = gid ? before.filter(t => this.runtime.groupIdOf(t) === gid).length : 0
-        if (gid && isHead && memberCount > 1 && this.cfg.dragGroupByHead) {
+        const i = after.indexOf(moved)
+        const left = after[i - 1] ? this.runtime.groupIdOf(after[i - 1]) : undefined
+        const right = after[i + 1] ? this.runtime.groupIdOf(after[i + 1]) : undefined
+        // 첫 탭을 자기 그룹 안(다른 멤버 옆)에 놓았으면 그룹 안 순서 변경이다
+        const staysInOwnGroup = !!gid && (left === gid || right === gid)
+        if (gid && isHead && memberCount > 1 && this.cfg.dragGroupByHead && !staysInOwnGroup) {
             const others = before.filter(t => t !== moved && this.runtime.groupIdOf(t) === gid)
             const order = after.filter(t => !others.includes(t))
             order.splice(order.indexOf(moved) + 1, 0, ...others)
@@ -68,9 +106,6 @@ export class GroupDragHandler {
             this.runtime.normalize()
             return true
         }
-        const i = after.indexOf(moved)
-        const left = after[i - 1] ? this.runtime.groupIdOf(after[i - 1]) : undefined
-        const right = after[i + 1] ? this.runtime.groupIdOf(after[i + 1]) : undefined
         if (left && left === right) {
             this.runtime.assign(moved, left)
             this.logger.log('tab-joined-group', { group: this.runtime.groups.get(left)?.name })

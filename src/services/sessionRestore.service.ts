@@ -6,11 +6,21 @@ import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { TabGroupsLogService } from './log.service'
+import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 
 const LAST_SESSION_KEY = 'tabGroups.lastSession'
 const LAST_SESSION_HISTORY_KEY = 'tabGroups.lastSessionHistory'
 const HISTORY_SIZE = 5
+
+/** 내장 복원 탭과 마지막 세션 탭을 맞춰 보기 위한 키: 탭 종류·프로필 id·이름 (분할 탭은 안쪽 pane까지) */
+function matchKey (token: any, loose = false): string {
+    if (!token) {
+        return ''
+    }
+    const self = `${token.type}|${token.profile?.id ?? token.profile?.name ?? ''}|${loose ? '' : token.tabCustomTitle ?? ''}`
+    return self + '[' + (token.children ?? []).map((c: any) => matchKey(c, loose)).join(',') + ']'
+}
 
 export interface SessionHistoryEntry {
     savedAt: string
@@ -31,41 +41,127 @@ export class SessionRestoreService {
         private store: GroupStoreService,
         private opener: GroupOpenerService,
         private logger: TabGroupsLogService,
+        private tabOrder: TabOrderService,
     ) { }
 
     private get cfg (): TabGroupsConfig {
         return this.config.store.tabGroups
     }
 
+    /** 시작 처리가 끝나기 전에는 자동 저장으로 마지막 세션을 덮어쓰지 않는다 */
+    private startupDone = false
+    /** 시작 시점의 마지막 세션 (Tabby 내장 복원이 탭을 여는 동안 덮어써지기 전에 읽어 둔다) */
+    private startupSession: LastSession | null = null
+
     init (): void {
+        this.startupSession = this.readSession(window.localStorage[LAST_SESSION_KEY])
         this.app.tabsChanged$.pipe(debounceTime(1500)).subscribe(() => {
-            this.saveLastSession('debounced').catch(e => this.logger.log('save-error', String(e)))
+            if (this.startupDone) {
+                this.saveLastSession('debounced').catch(e => this.logger.log('save-error', String(e)))
+            }
         })
-        this.config.ready$.toPromise().then(() => setTimeout(() => this.onStartup(), 300))
+        this.config.ready$.toPromise().then(() => setTimeout(async () => {
+            try {
+                await this.onStartup()
+            } finally {
+                this.startupDone = true
+            }
+        }, 300))
     }
 
     private async onStartup (): Promise<void> {
         const action = this.cfg.startupAction ?? 'restore'
         this.logger.log('startup', { recoverTabs: this.config.store.recoverTabs, action })
-        if (action === 'none') {
+        if (this.config.store.recoverTabs) {
+            // Tabby 내장 복원이 탭을 연다. Tab Groups는 탭을 다시 열지 않고(두 번 열림 방지) 그룹만 되살린다.
+            await this.regroupAfterBuiltinRestore()
+            if (action === 'open-groups') {
+                await this.openStartupGroups()
+            }
             return
         }
-        if (this.config.store.recoverTabs && action !== 'open-groups') {
-            // 내장 탭 복원과 함께 켜면 탭이 두 번 열린다. 사용자 설정은 바꾸지 않고 안내만 한다.
-            this.notifications.notice('Tab Groups: 내장 "탭 복원"(Restore terminal tabs on app start)이 켜져 있어 세션 복원을 건너뜁니다. 내장 기능을 끄면 Tab Groups가 복원합니다.')
+        if (action === 'none') {
             return
         }
         if (action === 'restore') {
             await this.restoreLastSession()
         } else if (action === 'open-groups') {
-            for (const id of this.cfg.startupGroups ?? []) {
-                if (this.store.find(id)) {
-                    await this.opener.openGroup(id, 'append')
-                }
-            }
+            await this.openStartupGroups()
         } else if (action === 'ask') {
             await this.askAtStartup()
         }
+    }
+
+    private async openStartupGroups (): Promise<void> {
+        for (const id of this.cfg.startupGroups ?? []) {
+            if (this.store.find(id)) {
+                await this.opener.openGroup(id, 'append')
+            }
+        }
+    }
+
+    /**
+     * Tabby 내장 "Restore terminal tabs on app start"가 켜져 있을 때.
+     * 내장 복원이 연 탭을 마지막 세션의 탭과 순서대로 맞춰 보고(종류·프로필·이름), 맞는 탭에 그룹을 다시 지정한다.
+     */
+    async regroupAfterBuiltinRestore (): Promise<void> {
+        const session = this.startupSession
+        if (!session?.groups.length) {
+            return
+        }
+        // 내장 복원은 비동기로 탭을 연다. 탭 수가 멈출 때까지 기다린다 (최대 5초)
+        let last = -1
+        for (let i = 0; i < 25 && this.app.tabs.length !== last; i++) {
+            last = this.app.tabs.length
+            await new Promise(r => setTimeout(r, 200))
+        }
+        const tokens = await Promise.all(this.app.tabs.map(t => this.snapshot.captureTab(t, false)))
+        // Tabby 내장 복원 목록은 Tabby가 자체 주기로 저장하므로, 종료 직전에 바꾼 탭 이름이 반영되지 않았을 수 있다.
+        // 1차: 종류·프로필·이름으로 맞추고, 2차: 이름을 빼고 맞춘다
+        const assignedTo = new Array<string | null>(this.app.tabs.length).fill(null)
+        const used = new Set<number>()
+        const done = new Set<number>()
+        const idMap = new Map<string, string>()
+        let matched = 0
+        for (const loose of [false, true]) {
+            const keys = tokens.map(t => matchKey(t, loose))
+            let cursor = 0
+            for (const [si, saved] of session.tabs.entries()) {
+                if (done.has(si)) {
+                    continue
+                }
+                const key = matchKey(saved.token, loose)
+                const found = keys.findIndex((k, idx) => idx >= cursor && !used.has(idx) && k === key)
+                if (found < 0) {
+                    continue
+                }
+                cursor = found + 1
+                used.add(found)
+                done.add(si)
+                if (saved.group) {
+                    assignedTo[found] = saved.group
+                }
+            }
+        }
+        this.app.tabs.forEach((tab, idx) => {
+            const savedGroup = assignedTo[idx]
+            if (!savedGroup) {
+                return
+            }
+            if (!idMap.has(savedGroup)) {
+                const g = session.groups.find(x => x.instanceId === savedGroup)
+                const stored = g?.savedGroupId ? this.store.find(g.savedGroupId) : undefined
+                const group = this.runtime.createGroup(null, stored?.name ?? g?.name, stored?.color ?? g?.color)
+                group.savedGroupId = stored ? stored.id : null
+                group.collapsed = !!g?.collapsed
+                idMap.set(savedGroup, group.instanceId)
+            }
+            this.runtime.assign(tab, idMap.get(savedGroup)!)
+            matched++
+        })
+        this.tabOrder.resync()
+        this.runtime.normalize()
+        this.logger.log('builtin-restore-regrouped', { tabs: this.app.tabs.length, matched, groups: idMap.size })
     }
 
     /** 시작할 때 묻기: 마지막 세션 / 저장된 그룹 / 빈 상태 */
@@ -174,6 +270,7 @@ export class SessionRestoreService {
             const saved = g.savedGroupId ? this.store.find(g.savedGroupId) : undefined
             const group = this.runtime.createGroup(null, saved?.name ?? g.name, saved?.color ?? g.color)
             group.savedGroupId = saved ? saved.id : null
+            group.collapsed = !!g.collapsed
             idMap.set(g.instanceId, group.instanceId)
         }
         const opened = await this.opener.openItems(session.tabs.map(t => ({

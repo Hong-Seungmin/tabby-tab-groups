@@ -62,7 +62,11 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
     <div class="form-line">
         <div class="header">
             <div class="title">마지막 세션에 화면 내용 포함</div>
-            <div class="description">로컬 탭의 스크롤백까지 복원합니다. 저장 용량이 커질 수 있습니다</div>
+            <div class="description">
+                끄기 전 터미널에 보이던 내용(스크롤백)을 저장해 다시 열 때 위쪽에 보여 줍니다("History restored" 표시). 실행 중이던 프로그램은 되살리지 않습니다.
+                SSH·Telnet 등 접속 탭은 Tabby 프로필의 "Clear terminal after connection"(기본 켜짐)이 연결 직후 화면을 지우므로, 이 내용을 남기려면 그 프로필 옵션을 꺼야 합니다.
+                저장 용량이 커질 수 있습니다
+            </div>
         </div>
         <toggle [(ngModel)]="cfg.keepScrollback" (ngModelChange)="save()"></toggle>
     </div>
@@ -95,7 +99,12 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <div *ngIf="expanded[g.id]" class="mt-2 tg-tabs">
                 <div class="d-flex align-items-center tg-row mb-1" *ngFor="let t of g.tabs; let j = index">
                     <span class="tg-swatch" [style.background]="t.token.tabColor || 'transparent'"></span>
-                    <input class="form-control tg-tab-title" [ngModel]="tabTitle(t)" (change)="renameTab(g, j, $any($event.target).value)" placeholder="(자동 제목)">
+                    <input class="form-control tg-tab-title" [ngModel]="tabTitle(t)" (change)="renameTab(g, j, $any($event.target).value)" placeholder="(자동 제목)" title="탭 이름 (비우면 Tabby 자동 제목)">
+                    <select class="form-control tg-tab-color" [ngModel]="t.token.tabColor || ''" (ngModelChange)="recolorTab(g, j, $event)" [style.color]="t.token.tabColor || null" title="탭 색">
+                        <option value="">색 없음</option>
+                        <option *ngFor="let c of colors; let ci = index" [value]="c">● {{ colorNames[ci] }}</option>
+                        <option *ngIf="t.token.tabColor && !colors.includes(t.token.tabColor)" [value]="t.token.tabColor">● 사용자 지정 ({{ t.token.tabColor }})</option>
+                    </select>
                     <span class="text-muted tg-kind">{{ describe(t) }}</span>
                     <select class="form-control tg-connect" [ngModel]="t.connect" (ngModelChange)="patchTab(g, j, { connect: $event })" [disabled]="!needsConnect(t)">
                         <option value="on-activate">활성화할 때 연결</option>
@@ -139,6 +148,7 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tg-count, .tg-kind { min-width: 70px; font-size: 12px }
         .tg-tabs { padding-left: 24px }
         .tg-tab-title { flex: 1 1 200px }
+        .tg-tab-color { width: 150px }
         .tg-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }
         .tg-history { font-family: monospace }
     `],
@@ -238,6 +248,18 @@ export class GroupManagerComponent {
         const tabs = fn(JSON.parse(JSON.stringify(g.tabs)))
         const activeIndex = Math.min(g.activeIndex, Math.max(0, tabs.length - 1))
         this.store.update(g.id, { tabs, activeIndex })
+    }
+
+    /** 탭 색 (Tabby 탭 색과 같은 값. 그룹 색과는 따로 표시된다) */
+    recolorTab (g: SavedGroup, j: number, color: string): void {
+        this.editTabs(g, tabs => {
+            if (color) {
+                tabs[j].token.tabColor = color
+            } else {
+                delete tabs[j].token.tabColor
+            }
+            return tabs
+        })
     }
 
     renameTab (g: SavedGroup, j: number, title: string): void {

@@ -1,6 +1,6 @@
 {
   "name": "tabby-tab-groups",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tabby plugin: restore your last session exactly as you left it, and open saved tab groups in one click (standby tabs connect only when activated)",
   "keywords": [
     "tabby-plugin",
