@@ -1,4 +1,6 @@
 export type ConnectMode = 'on-activate' | 'immediate'
+export type OpenMode = 'append' | 'replace'
+export type SaveScope = 'all' | 'current-tab' | 'current-group'
 
 /** 저장된 그룹에 들어 있는 탭 1개 */
 export interface GroupTab {
@@ -7,14 +9,19 @@ export interface GroupTab {
     connect: ConnectMode
 }
 
-/** 저장된 그룹 (이름 붙은 탭 묶음) */
+/** 저장된 그룹 (이름 붙은 탭 묶음). 목록 순서가 단축키 1~9 슬롯 순서다 */
 export interface SavedGroup {
     id: string
     name: string
     color: string
     tabs: GroupTab[]
     activeIndex: number
+    /** 열기 방식. 없으면 append */
+    openMode?: OpenMode
+    favorite?: boolean
+    createdAt?: string
     updatedAt: string
+    lastUsedAt?: string
 }
 
 /** 열린 그룹 (탭바에 표시 중인 그룹) */

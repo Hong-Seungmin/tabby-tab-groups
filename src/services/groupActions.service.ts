@@ -1,0 +1,178 @@
+import { Injectable } from '@angular/core'
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
+import { AppService, BaseTabComponent, PromptModalComponent, SelectorOption, SelectorService } from 'tabby-core'
+import { OpenMode, SaveScope, SavedGroup } from '../models'
+import { GroupOpenerService } from './groupOpener.service'
+import { GroupRuntimeService } from './groupRuntime.service'
+import { GroupStoreService } from './groupStore.service'
+
+/**
+ * 사용자 동작 (F2 그룹으로 저장, F3 그룹 열기, F5 실행 진입점).
+ * 툴바·단축키·명령 팔레트·탭 우클릭 메뉴가 모두 이 서비스를 부른다.
+ */
+@Injectable({ providedIn: 'root' })
+export class GroupActionsService {
+    constructor (
+        private app: AppService,
+        private selector: SelectorService,
+        private ngbModal: NgbModal,
+        private store: GroupStoreService,
+        private runtime: GroupRuntimeService,
+        private opener: GroupOpenerService,
+    ) { }
+
+    /** 즐겨찾기 → 최근 사용 → 목록 순서 */
+    sortedSaved (): SavedGroup[] {
+        const order = new Map(this.store.saved.map((s, i) => [s.id, i]))
+        return [...this.store.saved].sort((a, b) =>
+            Number(!!b.favorite) - Number(!!a.favorite)
+            || (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')
+            || order.get(a.id)! - order.get(b.id)!,
+        )
+    }
+
+    /** 툴바 버튼·단축키로 여는 빠른 선택 창 */
+    async showMenu (): Promise<void> {
+        const options: SelectorOption<void>[] = this.sortedSaved().map(s => {
+            const slot = this.store.saved.indexOf(s) + 1
+            const open = !!this.opener.findOpen(s.id)
+            return {
+                name: `${s.favorite ? '★ ' : ''}${s.name}`,
+                description: [
+                    `${s.tabs.length}개 탭`,
+                    open ? '열려 있음' : null,
+                    slot <= 9 ? `슬롯 ${slot}` : null,
+                    s.openMode === 'replace' ? '교체해서 열기' : null,
+                ].filter(Boolean).join(' · '),
+                group: '그룹 열기',
+                color: s.color,
+                weight: -10,
+                callback: () => this.open(s.id),
+            }
+        })
+        options.push(...this.saveOptions())
+        await this.selector.show('Tab Groups', options).catch(() => null)
+    }
+
+    saveOptions (): SelectorOption<void>[] {
+        const options: SelectorOption<void>[] = [{
+            name: '모든 탭을 그룹으로 저장…',
+            group: '저장',
+            weight: 10,
+            callback: () => this.saveWithPrompt('all'),
+        }, {
+            name: '현재 탭을 그룹으로 저장…',
+            group: '저장',
+            weight: 11,
+            callback: () => this.saveWithPrompt('current-tab'),
+        }]
+        const current = this.app.activeTab ? this.runtime.groupOf(this.app.activeTab) : null
+        if (current) {
+            options.push({
+                name: `현재 그룹 "${current.name}" 저장`,
+                group: '저장',
+                weight: 9,
+                callback: () => this.saveWithPrompt('current-group'),
+            })
+        }
+        return options
+    }
+
+    async open (savedGroupId: string, mode?: OpenMode): Promise<void> {
+        await this.opener.openGroup(savedGroupId, mode)
+    }
+
+    /** 단축키 슬롯 n(1~9) = 저장된 그룹 목록의 n번째 */
+    async openSlot (slot: number): Promise<void> {
+        const saved = this.store.saved[slot - 1]
+        if (saved) {
+            await this.open(saved.id)
+        }
+    }
+
+    tabsForScope (scope: SaveScope): BaseTabComponent[] {
+        const active = this.app.activeTab
+        if (scope === 'current-tab') {
+            return active ? [active] : []
+        }
+        if (scope === 'current-group') {
+            const g = active ? this.runtime.groupOf(active) : null
+            return g ? this.runtime.groupMembers(g.instanceId) : []
+        }
+        return [...this.app.tabs]
+    }
+
+    /**
+     * 범위의 탭을 저장한다.
+     * 현재 그룹이 저장된 그룹과 연결돼 있으면 묻지 않고 그 그룹에 반영한다.
+     */
+    async saveWithPrompt (scope: SaveScope): Promise<SavedGroup | null> {
+        const tabs = this.tabsForScope(scope)
+        const current = this.app.activeTab ? this.runtime.groupOf(this.app.activeTab) : null
+        if (scope === 'current-group' && current?.savedGroupId && this.store.find(current.savedGroupId)) {
+            await this.store.updateFromOpenGroup(current.instanceId, 'manual')
+            return this.store.find(current.savedGroupId) ?? null
+        }
+        return this.saveTabsWithPrompt(tabs, scope === 'current-group' && current ? current.name : '')
+    }
+
+    /** 이름을 묻고 저장한다. 같은 이름의 저장된 그룹이 있으면 덮어쓸지 묻는다 */
+    async saveTabsWithPrompt (tabs: BaseTabComponent[], suggestedName = ''): Promise<SavedGroup | null> {
+        if (!tabs.length) {
+            return null
+        }
+        const name = await this.prompt('그룹 이름', suggestedName)
+        if (!name) {
+            return null
+        }
+        const same = this.store.findByName(name)
+        if (same) {
+            const choice = await this.choose(`"${name}" 그룹이 이미 있습니다`, [
+                { name: '덮어쓰기', description: '기존 그룹의 탭 구성을 지금 탭으로 바꿉니다', result: 'overwrite' },
+                { name: '새 그룹으로 저장', description: `"${this.uniqueName(name)}"(으)로 저장합니다`, result: 'new' },
+                { name: '취소', result: 'cancel' },
+            ])
+            if (!choice || choice === 'cancel') {
+                return null
+            }
+            if (choice === 'overwrite') {
+                return this.store.saveTabsAsGroup(name, tabs, same.id)
+            }
+            return this.store.saveTabsAsGroup(this.uniqueName(name), tabs)
+        }
+        return this.store.saveTabsAsGroup(name, tabs)
+    }
+
+    async confirmRemove (saved: SavedGroup): Promise<boolean> {
+        const choice = await this.choose(`저장된 그룹 "${saved.name}"을(를) 삭제할까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: '삭제', description: '열려 있는 탭은 닫히지 않습니다', result: 'delete' },
+        ])
+        if (choice !== 'delete') {
+            return false
+        }
+        await this.store.remove(saved.id)
+        return true
+    }
+
+    /** Tabby 앱 안의 선택 창으로 묻는다 (OS 대화상자를 쓰지 않음) */
+    async choose<T> (title: string, options: { name: string, description?: string, result: T }[]): Promise<T | null> {
+        return this.selector.show<T>(title, options.map((o, i) => ({ ...o, weight: i }))).catch(() => null)
+    }
+
+    async prompt (text: string, value = ''): Promise<string | null> {
+        const modal = this.ngbModal.open(PromptModalComponent)
+        modal.componentInstance.prompt = text
+        modal.componentInstance.value = value
+        const result = await modal.result.catch(() => null)
+        return result?.value?.trim() || null
+    }
+
+    private uniqueName (name: string): string {
+        let i = 2
+        while (this.store.findByName(`${name} (${i})`)) {
+            i++
+        }
+        return `${name} (${i})`
+    }
+}

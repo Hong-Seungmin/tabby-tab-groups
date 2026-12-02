@@ -84,6 +84,23 @@ export class GroupRuntimeService {
         }
     }
 
+    recolor (instanceId: string, color: string): void {
+        const g = this.groups.get(instanceId)
+        if (g) {
+            g.color = color
+            this.changed$.next()
+        }
+    }
+
+    /** 그룹만 해제하고 탭은 그대로 둔다 */
+    ungroup (instanceId: string): void {
+        for (const tab of this.groupMembers(instanceId)) {
+            this.membership.delete(tab)
+        }
+        this.groups.delete(instanceId)
+        this.changed$.next()
+    }
+
     async closeGroup (instanceId: string): Promise<void> {
         for (const tab of this.groupMembers(instanceId)) {
             await this.app.closeTab(tab, true)

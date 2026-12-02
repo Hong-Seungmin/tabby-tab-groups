@@ -3,7 +3,7 @@ import {
     AppService, BaseTabComponent, ConfigService, NotificationsService, SplitTabComponent, TabRecoveryService, TabsService,
 } from 'tabby-core'
 import { StandbyTabComponent } from '../components/standbyTab.component'
-import { ConnectMode, TabGroupsConfig } from '../models'
+import { ConnectMode, OpenGroup, OpenMode, TabGroupsConfig } from '../models'
 import { needsStandby } from '../util'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -35,14 +35,32 @@ export class GroupOpenerService {
         return this.config.store.tabGroups
     }
 
-    async openGroup (savedGroupId: string, mode: 'append' | 'replace' = 'append'): Promise<void> {
+    /** 이 저장된 그룹이 이미 열려 있으면 그 열린 그룹 */
+    findOpen (savedGroupId: string): OpenGroup | undefined {
+        return [...this.runtime.groups.values()].find(g => g.savedGroupId === savedGroupId && this.runtime.groupMembers(g.instanceId).length > 0)
+    }
+
+    /**
+     * 저장된 그룹을 연다.
+     * - mode를 주지 않으면 저장된 그룹의 열기 방식(기본 append)을 쓴다.
+     * - 이미 열려 있으면 새로 열지 않고 그 그룹의 첫 탭으로 이동한다 (같은 SSH 탭이 중복으로 생기지 않도록).
+     */
+    async openGroup (savedGroupId: string, mode?: OpenMode, options?: { allowDuplicate?: boolean }): Promise<void> {
         const saved = this.store.find(savedGroupId)
         if (!saved) {
             return
         }
+        const already = this.findOpen(savedGroupId)
+        if (already && !options?.allowDuplicate) {
+            this.app.selectTab(this.runtime.groupMembers(already.instanceId)[0])
+            this.notifications.info(`Tab Groups: "${saved.name}" 그룹은 이미 열려 있습니다.`)
+            return
+        }
+        mode = mode ?? saved.openMode ?? 'append'
         if (mode === 'replace' && !await this.app.closeAllTabs()) {
             return
         }
+        await this.store.markUsed(saved.id)
         const group = this.runtime.createGroup(saved)
         const opened = await this.openItems(saved.tabs.map(t => ({ token: t.token, connect: t.connect, group: group.instanceId })))
         this.activateAfterOpen(opened, saved.activeIndex)

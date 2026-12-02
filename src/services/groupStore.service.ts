@@ -29,25 +29,58 @@ export class GroupStoreService {
         return this.cfg.saved.find(s => s.id === id)
     }
 
-    /** 탭들을 새 저장된 그룹으로 저장하고, 그 탭들을 열린 그룹으로 묶는다 */
-    async saveTabsAsGroup (name: string, tabs: BaseTabComponent[]): Promise<SavedGroup> {
+    findByName (name: string): SavedGroup | undefined {
+        return this.cfg.saved.find(s => s.name === name)
+    }
+
+    /**
+     * 탭들을 저장된 그룹으로 저장하고, 그 탭들을 열린 그룹으로 묶는다.
+     * overwriteId를 주면 그 저장된 그룹을 덮어쓴다(이름·색·열기 방식·즐겨찾기는 유지).
+     */
+    async saveTabsAsGroup (name: string, tabs: BaseTabComponent[], overwriteId?: string): Promise<SavedGroup> {
+        const now = new Date().toISOString()
+        const prev = overwriteId ? this.find(overwriteId) : undefined
         const saved: SavedGroup = {
-            id: uid(),
-            name,
-            color: GROUP_COLORS[this.cfg.saved.length % GROUP_COLORS.length],
+            ...prev,
+            id: prev?.id ?? uid(),
+            name: prev?.name ?? name,
+            color: prev?.color ?? GROUP_COLORS[this.cfg.saved.length % GROUP_COLORS.length],
             tabs: await this.snapshot.captureTabs(tabs),
             activeIndex: Math.max(0, tabs.indexOf(this.app.activeTab!)),
-            updatedAt: new Date().toISOString(),
+            createdAt: prev?.createdAt ?? now,
+            updatedAt: now,
         }
-        this.cfg.saved = [...this.cfg.saved, saved]
+        this.cfg.saved = prev
+            ? this.cfg.saved.map(s => s.id === prev.id ? saved : s)
+            : [...this.cfg.saved, saved]
         await this.config.save()
-        const group = this.runtime.createGroup(saved)
+        // 이 탭들이 이미 다른 열린 그룹에 속해 있었다면 새 그룹으로 옮긴다
+        const existing = [...this.runtime.groups.values()].find(g => g.savedGroupId === saved.id)
+        const group = existing ?? this.runtime.createGroup(saved)
+        if (existing) {
+            // 덮어쓴 결과에 없는 기존 멤버는 그룹에서 뺀다 (탭바 표시와 저장 내용이 어긋나지 않도록)
+            for (const t of this.runtime.groupMembers(existing.instanceId)) {
+                if (!tabs.includes(t)) {
+                    this.runtime.assign(t, null)
+                }
+            }
+        }
         for (const t of tabs) {
             this.runtime.assign(t, group.instanceId)
         }
         this.runtime.normalize()
-        this.logger.log('group-saved', { name, tabs: saved.tabs.length })
+        this.logger.log('group-saved', { name: saved.name, tabs: saved.tabs.length, overwrite: !!prev })
         return saved
+    }
+
+    async markUsed (id: string): Promise<void> {
+        this.cfg.saved = this.cfg.saved.map(s => s.id === id ? { ...s, lastUsedAt: new Date().toISOString() } : s)
+        await this.config.save()
+    }
+
+    async update (id: string, patch: Partial<SavedGroup>): Promise<void> {
+        this.cfg.saved = this.cfg.saved.map(s => s.id === id ? { ...s, ...patch, id } : s)
+        await this.config.save()
     }
 
     /** 열린 그룹의 현재 상태를 연결된 저장된 그룹에 덮어쓴다 */
