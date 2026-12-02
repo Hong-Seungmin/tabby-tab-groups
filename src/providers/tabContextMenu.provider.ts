@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core'
 import { AppService, BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 'tabby-core'
 import { GroupActionsService } from '../services/groupActions.service'
+import { GroupOpenerService } from '../services/groupOpener.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS } from '../util'
@@ -23,6 +24,7 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
         private runtime: GroupRuntimeService,
         private store: GroupStoreService,
         private actions: GroupActionsService,
+        private opener: GroupOpenerService,
     ) {
         super()
     }
@@ -53,6 +55,19 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                 label: '그룹 제거 (탭은 그대로 둠)',
                 enabled: !!group,
                 click: () => group && this.runtime.ungroup(group.instanceId),
+            },
+            { type: 'separator' },
+            // 저장된 그룹 열기 (즐겨찾기 → 최근 사용 → 목록 순)
+            {
+                label: '저장된 그룹 열기',
+                enabled: this.store.saved.length > 0,
+                submenu: this.actions.sortedSaved().map(s => {
+                    const open = !!this.opener.findOpen(s.id)
+                    return {
+                        label: `${s.favorite ? '★ ' : ''}${s.name}  (${s.tabs.length}개 탭${open ? ', 열려 있음' : ''})`,
+                        click: () => this.actions.open(s.id),
+                    }
+                }),
             },
         ]
         if (group) {

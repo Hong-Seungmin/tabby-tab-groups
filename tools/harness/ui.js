@@ -30,8 +30,10 @@
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
     } else if (a.dragEl) {
       // 임의의 요소를 다른 요소 위치로 끈다 (설정 목록 등). to.edge: 'top' | 'bottom'
-      const center = async js => ev(`(() => { const e = (${js}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height, b.width] })()`)
-      const f = await center(a.dragEl.from), t = await center(a.dragEl.to)
+      const center = async (js, scroll) => ev(`(() => { const e = (${js}); if (!e) return null; ${scroll ? "e.scrollIntoView({ block: 'center' });" : ''} const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height, b.width] })()`)
+      // 출발점으로 한 번만 스크롤한 뒤, 스크롤 없이 두 좌표를 잰다 (재는 도중 화면이 움직이면 좌표가 어긋난다)
+      await center(a.dragEl.from, true)
+      const t = await center(a.dragEl.to, false), f = await center(a.dragEl.from, false)
       if (!f || !t) { console.log('DRAG ELEMENT NOT FOUND'); continue }
       let dxOverride = null
       if (a.dragEl.dxEval) {

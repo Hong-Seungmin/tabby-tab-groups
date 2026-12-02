@@ -12,7 +12,7 @@ module.exports = [
   { eval: "return 'STEP history list (general tab)'" },
   { eval: "return [...document.querySelectorAll('tabkit-settings .tk-mono')].map(e => e.innerText).slice(0, 5)" },
   { click: { sel: 'a.nav-link', text: '탭 그룹' } }, { wait: 600 },
-  { click: { js: "[...document.querySelectorAll('tabkit-settings .card')][1].querySelector('button[title=\"위로\"]')" } }, { wait: 600 },
+  { dragEl: { from: "[...document.querySelectorAll('tabkit-settings .card')][1].querySelector('.tk-handle')", to: "[...document.querySelectorAll('tabkit-settings .card')][0]", edge: 'top' } }, { wait: 600 },
   saved,
   { eval: "const s=window.__tabkit; s.cfg.startupAction='restore'; await s.config.save(); return 'reset startup=restore'" },
 ]

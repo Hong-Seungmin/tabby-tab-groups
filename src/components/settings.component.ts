@@ -107,12 +107,14 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         </div>
 
         <h5 class="mt-4">저장된 그룹</h5>
-        <div class="text-muted mb-2">목록 순서가 단축키 슬롯 1~9 순서입니다. 단축키는 Settings → Hotkeys에서 "TabKit"으로 검색해 지정합니다. 이름·색 변경은 열려 있는 그룹에도 바로 적용됩니다.</div>
+        <div class="text-muted mb-2">⠿를 끌어 순서를 바꿉니다. 목록 순서가 단축키 슬롯 1~9 순서입니다. 여는 것은 탭 우클릭 → TabKit → 저장된 그룹 열기, 툴바 버튼, 명령 팔레트에서 합니다. 단축키는 Settings → Hotkeys에서 "TabKit"으로 검색해 지정합니다. 이름·색 변경은 열려 있는 그룹에도 바로 적용됩니다.</div>
         <div *ngIf="!store.saved.length" class="text-muted">아직 저장된 그룹이 없습니다. 탭 우클릭 → TabKit → 새 그룹 만들기로 만드세요.</div>
 
-        <div class="card mb-2" *ngFor="let g of store.saved; let i = index; trackBy: trackById">
+        <div cdkDropList class="tk-drop" (cdkDropListDropped)="dropSaved($event)">
+        <div class="card mb-2 tk-saved-card" *ngFor="let g of store.saved; let i = index; trackBy: trackById" cdkDrag cdkDragLockAxis="y">
             <div class="card-body p-2">
                 <div class="d-flex align-items-center tk-row">
+                    <span class="tk-handle" cdkDragHandle title="끌어서 순서 바꾸기 (순서 = 단축키 슬롯)">⠿</span>
                     <span class="tk-slot">{{ i < 9 ? i + 1 : '' }}</span>
                     <select class="form-control tk-color" [ngModel]="g.color" (ngModelChange)="setGroupColor(g, $event)" [style.border-left]="'6px solid ' + g.color">
                         <option *ngFor="let c of colors; let ci = index" [value]="c" [style.color]="c">● {{ colorNames[ci] }}</option>
@@ -124,9 +126,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                         <option value="replace">교체해서 열기</option>
                     </select>
                     <span class="text-muted tk-small">{{ g.tabs.length }}개 탭{{ isOpen(g) ? ' · 열려 있음' : '' }}</span>
-                    <button class="btn btn-secondary btn-sm" (click)="actions.open(g.id)">열기</button>
-                    <button class="btn btn-link btn-sm" [disabled]="i === 0" (click)="move(i, -1)" title="위로">▲</button>
-                    <button class="btn btn-link btn-sm" [disabled]="i === store.saved.length - 1" (click)="move(i, 1)" title="아래로">▼</button>
                     <button class="btn btn-link btn-sm" (click)="expanded[g.id] = !expanded[g.id]">{{ expanded[g.id] ? '접기' : '탭 편집' }}</button>
                     <button class="btn btn-link btn-sm" (click)="duplicate(g)">복제</button>
                     <button class="btn btn-link btn-sm text-danger" (click)="remove(g)">삭제</button>
@@ -151,6 +150,8 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                     </div>
                 </div>
             </div>
+        </div>
+
         </div>
 
         <h5 class="mt-4">가져오기 · 내보내기</h5>
@@ -190,6 +191,8 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-order { width: 16px; font-size: 12px; opacity: .7; text-align: right }
         .cdk-drag-preview.tk-drag-row { box-shadow: 0 4px 12px rgba(0,0,0,.35); background: var(--bs-body-bg, #222) }
         .cdk-drag-placeholder { opacity: .3 }
+        .cdk-drag-preview.tk-saved-card { box-shadow: 0 6px 16px rgba(0,0,0,.4) }
+        .cdk-drop-list-dragging .tk-saved-card:not(.cdk-drag-placeholder) { transition: transform 150ms ease }
         .cdk-drop-list-dragging .tk-drag-row:not(.cdk-drag-placeholder) { transition: transform 150ms ease }
     `],
 })
@@ -315,10 +318,14 @@ export class TabKitSettingsComponent {
         }
     }
 
-    move (i: number, delta: number): void {
+    /** 끌어서 놓은 위치로 저장된 그룹 순서(= 단축키 슬롯)를 바꾼다 */
+    dropSaved (event: { previousIndex: number, currentIndex: number }): void {
+        if (event.previousIndex === event.currentIndex) {
+            return
+        }
         const list = [...this.store.saved]
-        const [item] = list.splice(i, 1)
-        list.splice(i + delta, 0, item)
+        const [item] = list.splice(event.previousIndex, 1)
+        list.splice(event.currentIndex, 0, item)
         this.store.replaceAll(list)
     }
 
