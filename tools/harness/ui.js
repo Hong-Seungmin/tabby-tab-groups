@@ -33,7 +33,12 @@
       const center = async js => ev(`(() => { const e = (${js}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height, b.width] })()`)
       const f = await center(a.dragEl.from), t = await center(a.dragEl.to)
       if (!f || !t) { console.log('DRAG ELEMENT NOT FOUND'); continue }
-      const tx = a.dragEl.axis === 'x' ? (a.dragEl.edge === 'left' ? t[0] - t[3] * 0.4 : t[0] + t[3] * 0.4) : t[0], ty = a.dragEl.axis === 'x' ? f[1] : (a.dragEl.edge === 'top' ? t[1] - t[2] * 0.4 : t[1] + t[2] * 0.4)
+      let dxOverride = null
+      if (a.dragEl.dxEval) {
+        // 끌 거리(px)를 페이지에서 계산 (드래그 기준 비율 시험용)
+        dxOverride = await ev(`(() => { ${a.dragEl.dxEval} })()`)
+      }
+      const tx = dxOverride !== null ? f[0] + dxOverride : a.dragEl.axis === 'x' ? (a.dragEl.edge === 'left' ? t[0] - t[3] * 0.4 : t[0] + t[3] * 0.4) : t[0], ty = a.dragEl.axis === 'x' ? f[1] : (a.dragEl.edge === 'top' ? t[1] - t[2] * 0.4 : t[1] + t[2] * 0.4)
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: f[0], y: f[1] })
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: f[0], y: f[1], button: 'left', clickCount: 1 })
       for (let i = 1; i <= 15; i++) {
