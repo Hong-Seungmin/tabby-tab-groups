@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core'
+import { Injectable, NgZone } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { TabKitConfig } from '../models'
 import { GroupRuntimeService } from './groupRuntime.service'
@@ -52,6 +52,7 @@ export class GroupLabelDragService {
         private tabOrder: TabOrderService,
         private decorator: TabBarDecorator,
         private logger: TabKitLogService,
+        private zone: NgZone,
     ) { }
 
     private get cfg (): TabKitConfig {
@@ -64,14 +65,22 @@ export class GroupLabelDragService {
         }
         this.installed = true
         this.decorator.labelPointerDown$.subscribe(e => this.onDown(e))
-        window.addEventListener('mousemove', e => this.onMove(e), true)
-        window.addEventListener('mouseup', e => this.onUp(e), true)
-        window.addEventListener('keydown', e => {
-            if (e.key === 'Escape' && this.drag) {
-                this.finish(false)
-            }
-        }, true)
-        window.addEventListener('blur', () => this.drag && this.finish(false))
+        // 전역 리스너는 Angular 영역 밖에 둔다. 영역 안에 두면 마우스가 움직일 때마다 화면 갱신(변경 감지)이 돈다.
+        // 실제로 상태를 바꿀 때만 영역 안으로 들어간다.
+        this.zone.runOutsideAngular(() => {
+            window.addEventListener('mousemove', e => this.onMove(e), true)
+            window.addEventListener('mouseup', e => {
+                if (this.drag || this.pending) {
+                    this.zone.run(() => this.onUp(e))
+                }
+            }, true)
+            window.addEventListener('keydown', e => {
+                if (e.key === 'Escape' && this.drag) {
+                    this.zone.run(() => this.finish(false))
+                }
+            }, true)
+            window.addEventListener('blur', () => this.drag && this.zone.run(() => this.finish(false)))
+        })
     }
 
     private onDown ({ groupId, event }: LabelPointerDown): void {
@@ -82,7 +91,8 @@ export class GroupLabelDragService {
         if (this.pending && !this.drag) {
             const moved = Math.hypot(e.clientX - this.pending.x, e.clientY - this.pending.y)
             if (moved >= DRAG_THRESHOLD && this.cfg.dragGroupByHead) {
-                this.begin(this.pending.groupId, e)
+                const groupId = this.pending.groupId
+                this.zone.run(() => this.begin(groupId, e))
             }
         }
         if (this.drag) {

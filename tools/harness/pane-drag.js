@@ -19,9 +19,10 @@
   console.log('pane labels:', JSON.stringify(labels))
   const visible = (labels || []).filter(l => l.x > 0 && l.y > 0)
   const src = visible[visible.length - 1]
-  // 놓을 곳: PANE_DEST=end(기본) | label(그룹 이름표 위) | mid(그룹 탭 사이) | first(첫 탭 위)
+  // 놓을 곳: PANE_DEST=end(기본) | label(그룹 이름표 위) | mid(그룹 탭 사이) | b-mid(그룹 B 탭 사이) | first(첫 탭 위)
   const where = process.env.PANE_DEST || 'end'
-  const dest = await ev(`(() => { const hs = document.querySelectorAll('app-root .tabs > tab-header'); const lb = document.querySelector('#tabkit-overlay .tk-label'); const pick = { end: () => { const b = hs[hs.length - 1].getBoundingClientRect(); return { x: b.right - 10, y: b.y + b.height/2 } }, label: () => { const b = lb.getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 } }, mid: () => { const b = hs[1].getBoundingClientRect(); return { x: b.left + 3, y: b.y + b.height/2 } }, first: () => { const b = hs[0].getBoundingClientRect(); return { x: b.left + b.width/2, y: b.y + b.height/2 } } }; return pick['${where}']() })()`)
+  const dest = await ev(`(() => { const hs = document.querySelectorAll('app-root .tabs > tab-header'); const lb = document.querySelector('#tabkit-overlay .tk-label'); const pick = { end: () => { const b = hs[hs.length - 1].getBoundingClientRect(); return { x: b.right - 10, y: b.y + b.height/2 } }, label: () => { const b = lb.getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 } }, mid: () => { const b = hs[1].getBoundingClientRect(); return { x: b.left + 3, y: b.y + b.height/2 } }, 'b-mid': () => { const s=window.__tabkit; const i=s.app.tabs.findIndex(t => s.groupOf(t)?.name === 'B'); const b = hs[i + 1].getBoundingClientRect(); return { x: b.left + 3, y: b.y + b.height/2 } }, first: () => { const b = hs[0].getBoundingClientRect(); return { x: b.left + b.width/2, y: b.y + b.height/2 } } }; return pick['${where}']() })()`)
+  if (process.env.PANE_X) dest.x = +process.env.PANE_X
   console.log('dest:', where, JSON.stringify(dest))
   if (!src) { console.log('NO PANE LABEL'); process.exit(1) }
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: src.x, y: src.y, modifiers: CTRL | SHIFT })
@@ -43,5 +44,11 @@
   await sleep(800) // TabKit이 Tabby의 후속 변경을 기다린 뒤(150ms) 순서를 바로잡는 시간
   const probe = await Promise.race([ev("(() => { const s=window.__tabkit; return s.app.tabs.map(t=>(t.customTitle||t.title).slice(-6)+'<'+(s.groupOf(t)?.name??'-')+'>') })()"), sleep(15000).then(() => 'RENDERER HUNG')])
   console.log('after:', JSON.stringify(probe))
+  if (probe === 'RENDERER HUNG') {
+    let paused = null
+    ws.onmessage = m => { const d = JSON.parse(m.data); if (d.method === 'Debugger.paused') paused = d.params; if (d.id && pending[d.id]) { pending[d.id](d); delete pending[d.id] } }
+    send('Debugger.enable'); await sleep(500); send('Debugger.pause'); await sleep(2000)
+    console.log('STACK:', paused ? paused.callFrames.slice(0, 25).map(f => `${f.functionName || '(anon)'} ${f.url.split('/').slice(-2).join('/')}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`).join(String.fromCharCode(10) + '  ') : 'no pause')
+  }
   ws.close(); process.exit(0)
 })()

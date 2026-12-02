@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core'
+import { Injectable, NgZone } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { TabKitConfig } from '../models'
 import { findMovedCandidates } from '../util'
@@ -32,6 +32,7 @@ export class GroupDragHandler {
         private runtime: GroupRuntimeService,
         private tabOrder: TabOrderService,
         private logger: TabKitLogService,
+        private zone: NgZone,
     ) { }
 
     private get cfg (): TabKitConfig {
@@ -64,8 +65,11 @@ export class GroupDragHandler {
                 }, PANE_DRAG_SETTLE_MS)
             }
         })
-        document.addEventListener('mousedown', e => this.onPointerDown(e), true)
-        document.addEventListener('touchstart', e => this.onPointerDown(e), true)
+        // 누른 탭만 기록하므로 Angular 영역 밖에서 듣는다 (불필요한 화면 갱신 방지)
+        this.zone.runOutsideAngular(() => {
+            document.addEventListener('mousedown', e => this.onPointerDown(e), true)
+            document.addEventListener('touchstart', e => this.onPointerDown(e), true)
+        })
     }
 
     private onPointerDown (event: Event): void {
