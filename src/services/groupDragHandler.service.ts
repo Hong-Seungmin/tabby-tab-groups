@@ -116,8 +116,33 @@ export class GroupDragHandler {
         this.runtime.normalize()
     }
 
+    /**
+     * 접힌 그룹은 한 덩어리다. 탭이 접힌 그룹 안(숨은 탭 사이)에 떨어졌다면 그룹에 넣지 않고
+     * 원래 그룹보다 왼쪽에서 왔으면 그룹 뒤로, 오른쪽에서 왔으면 그룹 앞으로 옮긴 순서를 돌려준다.
+     */
+    private outOfCollapsed (tab: BaseTabComponent, before: BaseTabComponent[], after: BaseTabComponent[]): BaseTabComponent[] | null {
+        const i = after.indexOf(tab)
+        const left = after[i - 1] ? this.runtime.groupIdOf(after[i - 1]) : undefined
+        const right = after[i + 1] ? this.runtime.groupIdOf(after[i + 1]) : undefined
+        if (!left || left !== right || left === this.runtime.groupIdOf(tab) || !this.runtime.groups.get(left)?.collapsed) {
+            return null
+        }
+        const members = after.filter(t => this.runtime.groupIdOf(t) === left)
+        const fromLeft = before.includes(tab) ? before.indexOf(tab) < before.indexOf(members[0]) : true
+        const order = after.filter(t => t !== tab)
+        const at = fromLeft ? order.indexOf(members[members.length - 1]) + 1 : order.indexOf(members[0])
+        order.splice(at, 0, tab)
+        this.logger.log('kept-out-of-collapsed', { group: this.runtime.groups.get(left)?.name, after: fromLeft })
+        return order
+    }
+
     /** @returns 순서를 다시 적용했으면 true */
     private handleMove (moved: BaseTabComponent, before: BaseTabComponent[], after: BaseTabComponent[]): boolean {
+        const fixed = this.outOfCollapsed(moved, before, after)
+        if (fixed) {
+            this.tabOrder.applyOrder(fixed)
+            after = fixed
+        }
         const gid = this.runtime.groupIdOf(moved)
         const i = after.indexOf(moved)
         const left = after[i - 1] ? this.runtime.groupIdOf(after[i - 1]) : undefined
@@ -166,6 +191,12 @@ export class GroupDragHandler {
     private joinNewTabs (before: BaseTabComponent[], after: BaseTabComponent[]): void {
         for (const tab of after) {
             if (before.includes(tab) || this.runtime.groupIdOf(tab)) {
+                continue
+            }
+            const fixed = this.outOfCollapsed(tab, before, after)
+            if (fixed) {
+                this.tabOrder.applyOrder(fixed)
+                after = fixed
                 continue
             }
             const i = after.indexOf(tab)

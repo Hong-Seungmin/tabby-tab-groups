@@ -32,15 +32,36 @@ app-root .tabs.tk-vertical > tab-header.tg-group-end {
     margin-bottom: 6px;
     box-shadow: inset 0 3px 0 var(--tg-color), inset 0 -2px 0 var(--tg-color);
 }
-/* 접힌 그룹: 첫 탭은 크기 0으로 남겨 이름표 자리만 유지하고, 나머지 탭은 숨긴다 */
+/* 접힌 그룹: 첫 탭은 투명하게 이름표 크기로 남겨 이름표 자리가 되고, 나머지 탭은 폭 0으로 숨긴다.
+   - 첫 탭이 실제 크기를 가지므로 Tabby 탭 드래그가 접힌 그룹을 한 칸으로 보고 지나갈 수 있다.
+   - 나머지 탭을 display:none으로 숨기면 화면 위치가 모두 0이 되고, Tabby 드래그(CDK)는 탭을 화면 위치로
+     정렬해 순서를 정하므로 숨은 탭이 맨 앞으로 몰려 엉뚱한 탭이 옮겨진다. 그래서 제자리에 폭 0으로 남긴다 */
 app-root .tabs > tab-header.tg-hidden {
-    display: none !important;
-}
-app-root .tabs > tab-header.tg-collapsed-head {
     flex: 0 0 0 !important;
     width: 0 !important;
     min-width: 0 !important;
     max-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+app-root .tabs.tk-vertical > tab-header.tg-hidden {
+    width: auto !important;
+    max-width: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+}
+app-root .tabs > tab-header.tg-collapsed-head {
+    flex: 0 0 var(--tg-label-w, 0px) !important;
+    width: var(--tg-label-w, 0px) !important;
+    min-width: var(--tg-label-w, 0px) !important;
+    max-width: var(--tg-label-w, 0px) !important;
+    margin-left: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     overflow: hidden !important;
@@ -48,9 +69,14 @@ app-root .tabs > tab-header.tg-collapsed-head {
     pointer-events: none !important;
 }
 app-root .tabs.tk-vertical > tab-header.tg-collapsed-head {
-    height: 0 !important;
-    min-height: 0 !important;
-    max-height: 0 !important;
+    flex: 0 0 var(--tg-label-h, 0px) !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin-top: 0 !important;
+    height: var(--tg-label-h, 0px) !important;
+    min-height: var(--tg-label-h, 0px) !important;
+    max-height: var(--tg-label-h, 0px) !important;
 }
 /* 그룹 이동 미리보기 */
 app-root .tabs > tab-header.tk-shift {
@@ -71,9 +97,6 @@ app-root .tabs > tab-header.tk-drag-src {
     height: 0;
     z-index: 1000;
     pointer-events: none;
-}
-#tabkit-overlay.tk-hidden .tk-label {
-    visibility: hidden;
 }
 #tabkit-overlay .tk-label {
     position: fixed;

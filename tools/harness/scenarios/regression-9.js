@@ -8,11 +8,11 @@ module.exports = [
   { eval: "return 'CHECK 1: collapse while a group tab is active -> only the label remains, active moves outside'" },
   { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 800 },
   { eval: `const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; const head=hs[0]; const label=document.querySelector('#tabkit-overlay .tk-label');
-     return { headWidth: Math.round(head.getBoundingClientRect().width), headOpacity: getComputedStyle(head).opacity, labelVisible: label.getBoundingClientRect().width > 0, hiddenTabs: hs.filter(h => getComputedStyle(h).display === 'none').length, label: label.innerText.replace(/\s+/g,' ') }` },
+     return { headWidth: Math.round(head.getBoundingClientRect().width), headOpacity: getComputedStyle(head).opacity, labelVisible: label.getBoundingClientRect().width > 0, hiddenTabs: hs.filter(h => h.getBoundingClientRect().width === 0).length, label: label.innerText.replace(/\s+/g,' ') }` },
   st,
   { eval: "return 'CHECK 2: click the label again -> expands'" },
   { click: { js: "document.querySelector('#tabkit-overlay .tk-label')" } }, { wait: 800 },
-  { eval: "const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; return { hiddenTabs: hs.filter(h => getComputedStyle(h).display === 'none').length, headTitleVisible: getComputedStyle(hs[0].querySelector('.name')).display !== 'none' }" },
+  { eval: "const hs=[...document.querySelectorAll('app-root .tabs > tab-header')]; return { hiddenTabs: hs.filter(h => h.getBoundingClientRect().width === 0).length, headTitleVisible: getComputedStyle(hs[0].querySelector('.name')).display !== 'none' }" },
   { eval: "return 'CHECK 3: context menu layout'" },
   { eval: `const s=window.__tabkit; const g = await s.contextMenu.getItems(s.app.tabs[1], true); const f = await s.contextMenu.getItems(s.app.tabs[3], true); return { grouped: ${labels('g[0].submenu')}, free: ${labels('f[0].submenu')} }` },
   { eval: "return 'CHECK 4: close-all asks first; cancel keeps tabs'" },
