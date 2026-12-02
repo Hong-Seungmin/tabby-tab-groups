@@ -35,6 +35,8 @@ export class TabBarDecorator {
     private repositionLoop = false
     /** 그룹 이동 미리보기 중에는 위치 재계산을 멈춘다 (미리보기 transform과 충돌하지 않도록) */
     frozen = false
+    /** Tabby 기본 탭 드래그 중 */
+    private tabDragging = false
 
     constructor (
         private app: AppService,
@@ -75,7 +77,16 @@ export class TabBarDecorator {
         // ng-bootstrap 팝업(툴팁·드롭다운)이 위치를 다시 잡으며 class를 바꾼다. 팝업이 탭바 안에 있으면
         // 그 class 변경이 다시 감시에 걸려 끝없이 반복돼 Tabby가 멈췄다 (0.4.4에서 수정).
         this.zone.runOutsideAngular(() => {
-            window.addEventListener('resize', () => this.queue())
+            // Tabby 기본 탭 드래그 중에는 탭들이 transform으로 움직인다. 이름표가 위치를 알려 주도록 매 프레임 따라가게 한다
+        this.app.tabDragActive$.subscribe(tab => {
+            this.tabDragging = !!tab
+            if (tab) {
+                this.followDrag()
+            } else {
+                this.queue()
+            }
+        })
+        window.addEventListener('resize', () => this.queue())
             document.addEventListener('scroll', () => this.reposition(), true)
 
             const observer = new MutationObserver(() => this.queue())
@@ -134,8 +145,6 @@ export class TabBarDecorator {
         const container = document.querySelector<HTMLElement>(TABS_CONTAINER)
         if (container) {
             setClass(container, 'tk-vertical', this.vertical)
-            // Tabby 기본 탭 드래그 중에는 탭들이 transform으로 움직이므로 이름표를 잠시 숨긴다
-            setClass(this.overlay!, 'tk-hidden', container.classList.contains('cdk-drop-list-dragging'))
         }
         const starts = new Map<string, HTMLElement>()
         headers.forEach((el, i) => {
@@ -204,7 +213,19 @@ export class TabBarDecorator {
         this.zone.runOutsideAngular(() => requestAnimationFrame(step))
     }
 
-    /** 이름표를 그룹 첫 탭 앞의 빈 자리에 맞춘다 */
+    /** 탭 드래그가 끝날 때까지 매 프레임 이름표 위치를 맞춘다 */
+    private followDrag (): void {
+        const step = () => {
+            if (!this.tabDragging) {
+                return
+            }
+            this.reposition()
+            requestAnimationFrame(step)
+        }
+        this.zone.runOutsideAngular(() => requestAnimationFrame(step))
+    }
+
+    /** 이름표를 그룹 첫 탭 앞의 빈 자리에 맞춘다 (접힌 그룹은 이름표 크기로 남은 첫 탭 자리에) */
     reposition (): void {
         if (this.frozen) {
             return
@@ -226,11 +247,12 @@ export class TabBarDecorator {
                 continue
             }
             label.style.display = ''
+            const collapsed = head.classList.contains('tg-collapsed-head')
             if (this.vertical) {
                 const container = document.querySelector<HTMLElement>(TABS_CONTAINER)!.getBoundingClientRect()
-                place(label, container.left + 4, r.top - VERTICAL_LABEL_HEIGHT, container.width - 8, VERTICAL_LABEL_HEIGHT)
+                place(label, container.left + 4, collapsed ? r.top : r.top - VERTICAL_LABEL_HEIGHT, container.width - 8, VERTICAL_LABEL_HEIGHT)
             } else {
-                place(label, r.left - label.offsetWidth, r.top, null, r.height || head.parentElement!.getBoundingClientRect().height)
+                place(label, collapsed ? r.left : r.left - label.offsetWidth, r.top, null, r.height || head.parentElement!.getBoundingClientRect().height)
             }
         }
     }
