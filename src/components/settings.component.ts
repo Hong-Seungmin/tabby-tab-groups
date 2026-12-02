@@ -44,27 +44,39 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         <div class="form-line tk-startup-groups" *ngIf="cfg.startupAction === 'open-groups'" [class.tk-disabled]="builtinRestore">
             <div class="header">
                 <div class="title">시작할 때 열 그룹</div>
-                <div class="description">켜진 그룹을 위에서부터 차례로 엽니다. ▲▼로 순서를 바꿉니다</div>
+                <div class="description">켜진 그룹을 위에서부터 차례로 엽니다. ⠿를 잡고 끌어서 순서를 바꿉니다</div>
             </div>
             <div class="tk-list">
-                <div class="d-flex align-items-center tk-row" *ngFor="let g of startupList(); let i = index">
-                    <toggle [ngModel]="isStartupGroup(g)" (ngModelChange)="toggleStartupGroup(g)" [disabled]="builtinRestore"></toggle>
+                <!-- 켜진 그룹: 끌어서 여는 순서를 바꾼다 -->
+                <div cdkDropList class="tk-drop" (cdkDropListDropped)="dropStartup($event)" [cdkDropListDisabled]="builtinRestore">
+                    <div class="d-flex align-items-center tk-row tk-drag-row" *ngFor="let g of enabledStartup(); let i = index" cdkDrag cdkDragLockAxis="y">
+                        <span class="tk-handle" cdkDragHandle title="끌어서 순서 바꾸기">⠿</span>
+                        <span class="tk-order">{{ i + 1 }}</span>
+                        <toggle [ngModel]="true" (ngModelChange)="toggleStartupGroup(g)" [disabled]="builtinRestore"></toggle>
+                        <span class="tk-dot" [style.background]="g.color"></span>
+                        <span class="tk-grow">{{ g.name }}</span>
+                    </div>
+                </div>
+                <!-- 꺼진 그룹 -->
+                <div class="d-flex align-items-center tk-row tk-off-row" *ngFor="let g of disabledStartup()">
+                    <span class="tk-handle tk-handle-off">⠿</span>
+                    <span class="tk-order"></span>
+                    <toggle [ngModel]="false" (ngModelChange)="toggleStartupGroup(g)" [disabled]="builtinRestore"></toggle>
                     <span class="tk-dot" [style.background]="g.color"></span>
-                    <span class="tk-grow">{{ g.name }}</span>
-                    <span class="text-muted tk-small" *ngIf="isStartupGroup(g)">{{ startupIndex(g) + 1 }}번째</span>
-                    <button class="btn btn-link btn-sm" [disabled]="builtinRestore || !isStartupGroup(g) || startupIndex(g) === 0" (click)="moveStartup(g, -1)" title="먼저 열기">▲</button>
-                    <button class="btn btn-link btn-sm" [disabled]="builtinRestore || !isStartupGroup(g) || startupIndex(g) === cfg.startupGroups.length - 1" (click)="moveStartup(g, 1)" title="나중에 열기">▼</button>
+                    <span class="tk-grow text-muted">{{ g.name }}</span>
                 </div>
                 <span *ngIf="!store.saved.length" class="text-muted">저장된 그룹이 없습니다</span>
             </div>
         </div>
         <div class="form-line">
             <div class="header">
-                <div class="title">마지막 세션에 화면 내용 포함</div>
+                <div class="title">끄기 전 터미널 출력 다시 보여 주기</div>
                 <div class="description">
-                    끄기 전 터미널에 보이던 내용(스크롤백)을 저장해 다시 열 때 위쪽에 보여 줍니다("History restored" 표시). 실행 중이던 프로그램은 되살리지 않습니다.
-                    SSH·Telnet 등 접속 탭은 Tabby 프로필의 "Clear terminal after connection"(기본 켜짐)이 연결 직후 화면을 지우므로, 이 내용을 남기려면 그 프로필 옵션을 꺼야 합니다.
-                    저장 용량이 커질 수 있습니다
+                    켜면 Tabby를 끌 때 각 터미널 탭에 찍혀 있던 글자(스크롤백)도 함께 저장합니다.
+                    다음에 세션을 복원하면 그 글자를 탭 위쪽에 그대로 다시 보여 주고 "* History restored" 표시를 붙인 뒤, 그 아래에서 새 셸·새 접속이 시작됩니다.
+                    화면 기록만 되살릴 뿐, 실행 중이던 프로그램이나 접속 상태는 되살리지 않습니다.
+                    SSH·Telnet 탭은 Tabby 프로필 옵션 "Clear terminal after connection"(기본 켜짐)이 접속 직후 화면을 지우므로, 이 기록을 보려면 해당 프로필에서 그 옵션을 꺼야 합니다.
+                    탭마다 저장 용량이 늘어납니다.
                 </div>
             </div>
             <toggle [(ngModel)]="cfg.keepScrollback" (ngModelChange)="save()"></toggle>
@@ -183,6 +195,15 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-dot { width: 10px; height: 10px; border-radius: 50% }
         .tk-list { display: flex; flex-direction: column; min-width: 320px }
         .tk-disabled { opacity: .55 }
+        .tk-drop { display: flex; flex-direction: column }
+        .tk-drag-row { padding: 3px 4px; border-radius: 4px; background: rgba(128,128,128,.08); margin-bottom: 3px }
+        .tk-off-row { padding: 3px 4px }
+        .tk-handle { cursor: grab; opacity: .7; width: 14px; text-align: center; user-select: none }
+        .tk-handle-off { visibility: hidden }
+        .tk-order { width: 16px; font-size: 12px; opacity: .7; text-align: right }
+        .cdk-drag-preview.tk-drag-row { box-shadow: 0 4px 12px rgba(0,0,0,.35); background: var(--bs-body-bg, #222) }
+        .cdk-drag-placeholder { opacity: .3 }
+        .cdk-drop-list-dragging .tk-drag-row:not(.cdk-drag-placeholder) { transition: transform 150ms ease }
     `],
 })
 export class TabKitSettingsComponent {
@@ -225,36 +246,33 @@ export class TabKitSettingsComponent {
 
     // ------------------------------------------------------- 시작할 때 열 그룹
 
-    /** 켜진 그룹(여는 순서대로) 다음에 꺼진 그룹 */
-    startupList (): SavedGroup[] {
+    /** 켜진 그룹 (여는 순서대로) */
+    enabledStartup (): SavedGroup[] {
+        return (this.cfg.startupGroups ?? []).map(id => this.store.find(id)).filter(Boolean) as SavedGroup[]
+    }
+
+    disabledStartup (): SavedGroup[] {
         const ids = this.cfg.startupGroups ?? []
-        const on = ids.map(id => this.store.find(id)).filter(Boolean) as SavedGroup[]
-        return [...on, ...this.store.saved.filter(g => !ids.includes(g.id))]
+        return this.store.saved.filter(g => !ids.includes(g.id))
+    }
+
+    /** 끌어서 놓은 위치로 여는 순서를 바꾼다 */
+    dropStartup (event: { previousIndex: number, currentIndex: number }): void {
+        const list = this.enabledStartup().map(g => g.id)
+        const [moved] = list.splice(event.previousIndex, 1)
+        list.splice(event.currentIndex, 0, moved)
+        this.cfg.startupGroups = list
+        this.save()
     }
 
     isStartupGroup (g: SavedGroup): boolean {
         return (this.cfg.startupGroups ?? []).includes(g.id)
     }
 
-    startupIndex (g: SavedGroup): number {
-        return (this.cfg.startupGroups ?? []).indexOf(g.id)
-    }
 
     toggleStartupGroup (g: SavedGroup): void {
-        const list = (this.cfg.startupGroups ?? []).filter(id => this.store.find(id))
+        const list = this.enabledStartup().map(x => x.id)
         this.cfg.startupGroups = list.includes(g.id) ? list.filter(x => x !== g.id) : [...list, g.id]
-        this.save()
-    }
-
-    moveStartup (g: SavedGroup, delta: number): void {
-        const list = [...this.cfg.startupGroups ?? []]
-        const i = list.indexOf(g.id)
-        if (i < 0 || i + delta < 0 || i + delta >= list.length) {
-            return
-        }
-        list.splice(i, 1)
-        list.splice(i + delta, 0, g.id)
-        this.cfg.startupGroups = list
         this.save()
     }
 

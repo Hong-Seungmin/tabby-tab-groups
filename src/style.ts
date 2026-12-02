@@ -55,8 +55,22 @@ app-root .tabs > tab-header > .tg-chip .tg-chip-arrow {
     font-size: 9px;
     opacity: .75;
 }
+/* 접힌 그룹: 첫 탭 자리에 이름표만 남긴다 (탭 제목·번호·닫기 버튼 숨김) */
 app-root .tabs > tab-header.tg-collapsed {
-    border-top-right-radius: 6px;
+    flex: 0 0 auto !important;
+    width: var(--tg-chip-w) !important;
+    min-width: var(--tg-chip-w) !important;
+    max-width: var(--tg-chip-w) !important;
+    padding: 0 !important;
     margin-right: 6px;
+    border-radius: 6px 6px 0 0;
+    overflow: hidden;
+}
+app-root .tabs > tab-header.tg-collapsed > *:not(.tg-chip) {
+    display: none !important;
+}
+app-root .tabs > tab-header.tg-collapsed > .tg-chip {
+    border-bottom-right-radius: 0;
+    border-top-right-radius: 6px;
 }
 `

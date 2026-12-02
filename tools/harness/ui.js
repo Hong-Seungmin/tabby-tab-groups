@@ -28,6 +28,21 @@
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
       if (text) await send('Input.dispatchKeyEvent', { type: 'char', text, key: a.key, modifiers: mods })
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
+    } else if (a.dragEl) {
+      // 임의의 요소를 다른 요소 위치로 끈다 (설정 목록 등). to.edge: 'top' | 'bottom'
+      const center = async js => ev(`(() => { const e = (${js}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.height] })()`)
+      const f = await center(a.dragEl.from), t = await center(a.dragEl.to)
+      if (!f || !t) { console.log('DRAG ELEMENT NOT FOUND'); continue }
+      const tx = t[0], ty = a.dragEl.edge === 'top' ? t[1] - t[2] * 0.4 : t[1] + t[2] * 0.4
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: f[0], y: f[1] })
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: f[0], y: f[1], button: 'left', clickCount: 1 })
+      for (let i = 1; i <= 15; i++) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: f[0] + (tx - f[0]) * i / 15, y: f[1] + (ty - f[1]) * i / 15, button: 'left', buttons: 1 })
+        await new Promise(r => setTimeout(r, 40))
+      }
+      await new Promise(r => setTimeout(r, 250))
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: ty, button: 'left', clickCount: 1 })
+      console.log('dragged element')
     } else if (a.drag) {
       const rects = await ev("[...document.querySelectorAll('app-root .tabs > tab-header')].map(h => { const b = h.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })")
       const f = rects[a.drag.from], t = rects[a.drag.to]

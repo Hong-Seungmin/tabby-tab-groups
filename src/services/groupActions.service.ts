@@ -133,6 +133,22 @@ export class GroupActionsService {
         return this.store.saveTabsAsGroup(name, tabs)
     }
 
+    /** 그룹의 탭을 모두 닫기 전에 확인한다 (실수로 누르면 영향이 크다) */
+    async confirmCloseGroup (instanceId: string): Promise<void> {
+        const group = this.runtime.groups.get(instanceId)
+        if (!group) {
+            return
+        }
+        const count = this.runtime.groupMembers(instanceId).length
+        const choice = await this.choose(`그룹 "${group.name}"의 탭 ${count}개를 모두 닫을까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: `탭 ${count}개 닫기`, description: '실행 중인 연결과 작업이 모두 종료됩니다', result: 'close' },
+        ])
+        if (choice === 'close') {
+            await this.runtime.closeGroup(instanceId)
+        }
+    }
+
     async confirmRemove (saved: SavedGroup): Promise<boolean> {
         const choice = await this.choose(`저장된 그룹 "${saved.name}"을(를) 삭제할까요?`, [
             { name: '취소', result: 'cancel' },

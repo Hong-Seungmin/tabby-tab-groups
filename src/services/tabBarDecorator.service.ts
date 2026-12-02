@@ -35,9 +35,9 @@ export class TabBarDecorator {
 
         this.runtime.changed$.subscribe(() => this.queue())
         this.app.tabsChanged$.subscribe(() => this.queue())
-        // 접힌 그룹의 숨겨진 탭이 (단축키 등으로) 활성화되면 그룹을 펼친다
+        // 접힌 그룹의 탭이 (단축키 등으로) 활성화되면 그룹을 펼친다
         this.app.activeTabChange$.subscribe(tab => {
-            if (tab && this.runtime.isHidden(tab)) {
+            if (tab && this.runtime.isInCollapsedGroup(tab)) {
                 this.runtime.setCollapsed(this.runtime.groupIdOf(tab)!, false)
             }
             this.queue()
