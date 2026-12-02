@@ -88,6 +88,18 @@ app-root .tabs > tab-header.tk-drag-src {
     opacity: .85;
 }
 
+/* 터미널 툴바 이름: 원래 이름은 숨기고 TabKit이 넣은 이름을 보인다 */
+terminal-toolbar strong.tk-toolbar-orig {
+    display: none !important;
+}
+terminal-toolbar strong.tk-toolbar-name {
+    user-select: text;
+    cursor: text;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* 이름표 레이어 */
 #tabkit-overlay {
     position: fixed;

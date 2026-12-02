@@ -44,6 +44,22 @@ export interface LastSession {
     activeIndex: number
 }
 
+/** 터미널 툴바 이름 규칙 (프로필별) */
+export interface ToolbarProfileName {
+    profileId: string
+    name: string
+}
+
+/** 터미널 툴바 설정 */
+export interface ToolbarConfig {
+    /** 툴바 이름 바꾸기 사용 */
+    enabled: boolean
+    /** 기본 이름 형식. 빈 글자면 Tabby 원래 이름 (예: root@10.0.0.1:22) */
+    format: string
+    /** 프로필별 이름 형식 (기본 형식보다 우선) */
+    profileNames: ToolbarProfileName[]
+}
+
 export interface TabKitConfig {
     saved: SavedGroup[]
     /** 종료할 때 열린 그룹의 상태를 저장된 그룹에 반영 */
@@ -56,4 +72,8 @@ export interface TabKitConfig {
     connectOnActivate: boolean
     /** 그룹 첫 탭을 끌면 그룹 전체가 이동 */
     dragGroupByHead: boolean
+    /** Tabby(node-pty)가 로컬 셸을 닫을 때 잘못 띄우는 빈 Tabby 창을 바로 닫는다 */
+    closeStrayInstance: boolean
+    /** 터미널 툴바 */
+    toolbar: ToolbarConfig
 }

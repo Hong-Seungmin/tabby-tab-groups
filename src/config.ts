@@ -11,6 +11,12 @@ export class TabKitConfigProvider extends ConfigProvider {
             startupGroups: [],
             connectOnActivate: true,
             dragGroupByHead: true,
+            closeStrayInstance: true,
+            toolbar: {
+                enabled: true,
+                format: '',
+                profileNames: [],
+            },
         },
         hotkeys: HOTKEY_DEFAULTS,
     }

@@ -89,3 +89,30 @@ export function findMovedCandidates<T> (before: T[], after: T[]): T[] {
         return b.every((x, i) => a[i] === x)
     })
 }
+
+/**
+ * Tabby가 잘못 띄운 인스턴스인지.
+ * node-pty는 Windows에서 로컬 셸(ConPTY)을 닫을 때 콘솔 프로세스 목록을 얻으려고
+ * process.execPath로 conpty_console_list_agent를 fork한다. Tabby에서는 execPath가 Tabby.exe라
+ * 보조 스크립트 대신 Tabby 전체가 하나 더 떠서 빈 창이 잠깐 보였다 사라진다.
+ * 그 인스턴스의 명령줄에는 conpty_console_list_agent 경로가 들어 있다.
+ */
+export function isConptyAgentInstance (): boolean {
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const argv: string[] = require('@electron/remote').process.argv ?? []
+        return argv.some(a => typeof a === 'string' && a.includes('conpty_console_list_agent'))
+    } catch {
+        return false
+    }
+}
+
+/** 이 Tabby 프로세스를 저장 없이 바로 끝낸다 */
+export function exitThisInstance (): void {
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        require('@electron/remote').app.exit(0)
+    } catch {
+        window.close()
+    }
+}
