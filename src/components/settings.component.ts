@@ -1,15 +1,16 @@
 import { Component } from '@angular/core'
 import { AppService, ConfigService } from 'tabby-core'
-import { GroupTab, SavedGroup, TabKitConfig } from '../models'
+import { GroupTab, SavedGroup, TabKitConfig, ToolbarConfig } from '../models'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
+import { TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
 /**
- * Settings → TabKit. "일반"(시작·세션)과 "탭 그룹" 탭으로 나눈다.
+ * Settings → TabKit. "일반"(시작·세션), "탭 그룹", "툴바" 탭으로 나눈다.
  * 주의: 템플릿 안에 중괄호를 그대로 쓰면 Angular가 ICU 문법으로 해석해 Tabby 시작이 실패한다 (CI 템플릿 검사).
  */
 @Component({
@@ -20,6 +21,7 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item"><a class="nav-link" href="#" [class.active]="section === 'general'" (click)="$event.preventDefault(); section = 'general'">일반</a></li>
         <li class="nav-item"><a class="nav-link" href="#" [class.active]="section === 'groups'" (click)="$event.preventDefault(); section = 'groups'">탭 그룹</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" [class.active]="section === 'toolbar'" (click)="$event.preventDefault(); section = 'toolbar'">툴바</a></li>
     </ul>
 
     <!-- ============================== 일반 ============================== -->
@@ -79,6 +81,15 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <span class="tk-mono">{{ h.savedAt | date:'yyyy-MM-dd HH:mm:ss' }}</span>
             <span class="text-muted tk-grow">{{ h.tabCount }}개 탭 · 그룹 {{ h.groupNames.join(', ') || '없음' }}</span>
             <button class="btn btn-link btn-sm text-danger" (click)="removeHistory(k)">제거</button>
+        </div>
+
+        <h5 class="mt-4">기타</h5>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">잘못 뜬 빈 Tabby 창 바로 닫기</div>
+                <div class="description">Windows에서 Tabby가 로컬 셸을 닫을 때(종료할 때 등) 빈 Tabby 창이 하나 더 떴다가 몇 초 뒤 사라지는 Tabby 자체 문제가 있습니다. 켜 두면 그 창을 바로 닫고, 그 창에서는 그룹 열기·저장을 하지 않습니다</div>
+            </div>
+            <toggle [(ngModel)]="cfg.closeStrayInstance" (ngModelChange)="save()"></toggle>
         </div>
     </div>
 
@@ -164,6 +175,46 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <button class="btn btn-secondary btn-sm" (click)="transfer.createFromProfileGroup()">프로필 그룹으로 만들기</button>
         </div>
     </div>
+
+    <!-- ============================== 툴바 ============================== -->
+    <div *ngIf="section === 'toolbar'">
+        <div class="text-muted mb-3">SSH·Telnet·Serial 탭 위쪽 툴바(마우스를 올리면 보이는 줄)에 표시되는 이름을 바꿉니다. 터미널 내용이나 연결에는 영향이 없습니다.</div>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">툴바 이름 바꾸기</div>
+                <div class="description">끄면 Tabby 원래 이름(예: root@10.0.0.1:22)으로 돌아갑니다</div>
+            </div>
+            <toggle [(ngModel)]="tb.enabled" (ngModelChange)="saveToolbar()"></toggle>
+        </div>
+
+        <div [class.tk-disabled]="!tb.enabled">
+            <h5 class="mt-3">기본 이름</h5>
+            <div class="d-flex align-items-center tk-row mb-2">
+                <select class="form-control tk-preset" [ngModel]="presetOf(tb.format)" (ngModelChange)="setPreset($event)" [disabled]="!tb.enabled">
+                    <option *ngFor="let p of presets" [ngValue]="p.value">{{ p.label }}</option>
+                    <option [ngValue]="customPreset">사용자 지정</option>
+                </select>
+                <input class="form-control tk-grow tk-mono" *ngIf="presetOf(tb.format) === customPreset" [(ngModel)]="tb.format" (ngModelChange)="previewToolbar()" (change)="saveToolbar()" [disabled]="!tb.enabled" [placeholder]="formatPlaceholder">
+            </div>
+            <div class="tk-small text-muted mb-1">
+                쓸 수 있는 변수:
+                <span *ngFor="let v of toolbarVars" class="me-2"><code>{{ v.token }}</code> {{ v.label }}</span>
+            </div>
+            <div class="tk-small mb-3" *ngIf="activePreview() as pv">현재 탭 미리보기: <b>{{ pv }}</b></div>
+
+            <h5 class="mt-3">프로필별 이름</h5>
+            <div class="text-muted tk-small mb-2">프로필마다 다른 이름을 쓸 수 있습니다. 기본 이름보다 우선하고, 변수도 쓸 수 있습니다.</div>
+            <div class="d-flex align-items-center tk-row mb-1" *ngFor="let r of tb.profileNames; let i = index">
+                <select class="form-control tk-profile" [(ngModel)]="r.profileId" (ngModelChange)="saveToolbar()" [disabled]="!tb.enabled">
+                    <option *ngFor="let p of toolbarProfiles()" [ngValue]="p.id">{{ p.name }} ({{ p.type }})</option>
+                </select>
+                <input class="form-control tk-grow tk-mono" [(ngModel)]="r.name" (ngModelChange)="previewToolbar()" (change)="saveToolbar()" [disabled]="!tb.enabled" placeholder="툴바에 표시할 이름">
+                <button class="btn btn-link btn-sm" (click)="removeProfileName(i)" [disabled]="!tb.enabled" title="삭제">✕</button>
+            </div>
+            <button class="btn btn-secondary btn-sm mt-1" (click)="addProfileName()" [disabled]="!tb.enabled || !toolbarProfiles().length">프로필 규칙 추가</button>
+            <div class="tk-small text-muted mt-1" *ngIf="!toolbarProfiles().length">SSH·Telnet·Serial 프로필이 없습니다.</div>
+        </div>
+    </div>
 </div>
     `,
     styles: [`
@@ -177,6 +228,8 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-mode { width: 150px }
         .tk-connect { width: 170px }
         .tk-tabs { padding-left: 24px }
+        .tk-preset { width: 240px }
+        .tk-profile { width: 260px }
         .tk-tab-title { flex: 1 1 200px }
         .tk-tab-color { width: 150px }
         .tk-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }
@@ -197,7 +250,13 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
     `],
 })
 export class TabKitSettingsComponent {
-    section: 'general' | 'groups' = 'general'
+    section: 'general' | 'groups' | 'toolbar' = 'general'
+    toolbarVars = TOOLBAR_VARIABLES.map(v => ({ ...v, token: '{' + v.key + '}' }))
+    presets = TOOLBAR_PRESETS
+    customPreset = '__custom__'
+    /** 사용자 지정을 고른 뒤 아직 미리 정한 형식과 같은 값일 때도 입력칸을 보여 준다 */
+    customEditing = false
+    formatPlaceholder = '예: {name} - {host}'
     colors = GROUP_COLORS
     colorNames = GROUP_COLOR_NAMES
     profileExample = '{"profile": "프로필 이름"}'
@@ -213,6 +272,7 @@ export class TabKitSettingsComponent {
         private app: AppService,
         private config: ConfigService,
         private sessionRestore: SessionRestoreService,
+        private toolbarName: ToolbarNameService,
     ) {
         this.history = this.sessionRestore.listHistory()
     }
@@ -224,6 +284,64 @@ export class TabKitSettingsComponent {
     /** Tabby 기본 "Restore terminal tabs on app start"가 켜져 있으면 TabKit 시작 동작은 쓰지 않는다 */
     get builtinRestore (): boolean {
         return !!this.config.store.recoverTabs
+    }
+
+    // ------------------------------------------------------- 툴바
+
+    get tb (): ToolbarConfig {
+        return this.cfg.toolbar
+    }
+
+    presetOf (format: string): string {
+        return !this.customEditing && this.presets.some(p => p.value === format) ? format : this.customPreset
+    }
+
+    setPreset (value: string): void {
+        this.customEditing = value === this.customPreset
+        if (!this.customEditing) {
+            this.tb.format = value
+        }
+        this.saveToolbar()
+    }
+
+    /** 이름을 바꿀 수 있는 프로필 (툴바에 연결 정보가 표시되는 종류) */
+    toolbarProfiles (): { id: string, name: string, type: string }[] {
+        return (this.config.store.profiles ?? []).filter((p: any) => p.id && ['ssh', 'telnet', 'serial'].includes(p.type))
+    }
+
+    addProfileName (): void {
+        const used = new Set(this.tb.profileNames.map(r => r.profileId))
+        const first = this.toolbarProfiles().find(p => !used.has(p.id)) ?? this.toolbarProfiles()[0]
+        this.tb.profileNames = [...this.tb.profileNames, { profileId: first.id, name: '' }]
+        this.saveToolbar()
+    }
+
+    removeProfileName (i: number): void {
+        this.tb.profileNames = this.tb.profileNames.filter((_, j) => j !== i)
+        this.saveToolbar()
+    }
+
+    /** 설정 탭을 열기 직전에 쓰던 터미널 탭의 툴바에 표시될 이름 */
+    activePreview (): string | null {
+        const tabs = this.app.tabs.filter(t => typeof (t as any).getAllTabs === 'function')
+        const top = tabs.find(t => t === this.app.activeTab) ?? tabs[0]
+        if (!top) {
+            return null
+        }
+        const terminal = (top as any).getFocusedTab?.() ?? (top as any).getAllTabs()[0]
+        if (!terminal?.profile || !['ssh', 'telnet', 'serial'].includes(terminal.profile.type)) {
+            return null
+        }
+        return this.toolbarName.nameFor(terminal, top) || '(Tabby 원래 이름)'
+    }
+
+    previewToolbar (): void {
+        this.toolbarName.queue()
+    }
+
+    saveToolbar (): void {
+        this.config.save()
+        this.toolbarName.queue()
     }
 
     trackById (_: number, g: SavedGroup): string {
