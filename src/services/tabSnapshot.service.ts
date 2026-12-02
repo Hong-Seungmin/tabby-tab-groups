@@ -1,0 +1,48 @@
+import { Injectable } from '@angular/core'
+import { BaseTabComponent, ConfigService, SplitTabComponent, TabRecoveryService } from 'tabby-core'
+import { GroupTab, TabGroupsConfig } from '../models'
+import { stripSecrets } from '../util'
+import { TabGroupsLogService } from './log.service'
+
+/** 탭 → 복원 정보(Tabby 내장 복원 토큰) */
+@Injectable({ providedIn: 'root' })
+export class TabSnapshotService {
+    constructor (
+        private tabRecovery: TabRecoveryService,
+        private config: ConfigService,
+        private logger: TabGroupsLogService,
+    ) { }
+
+    private get cfg (): TabGroupsConfig {
+        return this.config.store.tabGroups
+    }
+
+    async captureTab (tab: BaseTabComponent, includeState: boolean): Promise<any | null> {
+        const token = await this.tabRecovery.getFullRecoveryToken(tab, { includeState })
+        // 분할 탭은 화면에 붙은 뒤(ngAfterViewInit)에야 안쪽 pane을 복원한다.
+        // 그 전에 저장하면 빈 분할 탭이 저장되므로, 아직 복원 전이면 원래 토큰을 쓴다 (PoC 발견).
+        const pending = (tab as any)._recoveredState
+        if (token && tab instanceof SplitTabComponent && pending && !token.children?.length) {
+            this.logger.log('split-not-initialized-fallback', tab.customTitle || tab.title)
+            return stripSecrets({ ...pending, ...token, children: pending.children, ratios: pending.ratios, orientation: pending.orientation })
+        }
+        return token ? stripSecrets(token) : null
+    }
+
+    /** 저장된 그룹에 넣을 탭 목록 (스크롤백 제외) */
+    async captureTabs (tabs: BaseTabComponent[]): Promise<GroupTab[]> {
+        const result: GroupTab[] = []
+        for (const tab of tabs) {
+            const token = await this.captureTab(tab, false)
+            if (token) {
+                result.push({ token, connect: this.cfg.connectOnActivate ? 'on-activate' : 'immediate' })
+            }
+        }
+        return result
+    }
+
+    /** 저장된 그룹을 갱신할 때 같은 탭을 찾기 위한 키 */
+    tokenKey (token: any): string {
+        return `${token?.type}|${token?.profile?.id ?? ''}|${token?.tabCustomTitle ?? token?.tabTitle ?? ''}`
+    }
+}

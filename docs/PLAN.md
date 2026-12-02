@@ -248,7 +248,7 @@ Tabby 동작에만 기대지 않고 플러그인이 연결 시점을 보장한�
 | `TabRecoveryProvider` | 대기 탭(`StandbyTabComponent`) 자체도 복원 가능하게 등록 |
 
 ### 6.2 모듈 구성 (M1 목표 구조)
-PoC는 서비스 하나(`tabGroups.service.ts`)에 기능을 모아 두었다. M1에서 아래처럼 나눈다.
+M1 첫 단계로 PoC의 단일 서비스를 아래 구조로 나눴다 (브랜치 `m1/module-split`, 회귀 시나리오 `tools/harness/scenarios/regression-1.js` 통과). 탭 순서 추적은 `TabOrderService`로 따로 뺐다.
 ```
 tabby-tab-groups/
 ├─ src/
@@ -264,11 +264,14 @@ tabby-tab-groups/
 │  │  ├─ exitGuard.service.ts          # ExitGuardService: 종료 직전 저장 (closeWindow 감싸기)
 │  │  ├─ tabBarDecorator.service.ts    # TabBarDecorator: 그룹 색 막대·이름표
 │  │  ├─ groupDragHandler.service.ts   # GroupDragHandler: 그룹 단위 드래그
-│  │  └─ contributors.service.ts       # TabStateContributor 실행
+│  │  ├─ tabOrder.service.ts           # TabOrderService: 탭 순서 추적·재배치 (moveTabToIndex 대체)
+│  │  ├─ log.service.ts                # 디버그 로그 (window.__tabGroups.debugLog)
+│  │  ├─ tabGroups.service.ts          # 시작점: 각 서비스 설치
+│  │  └─ contributors.service.ts       # TabStateContributor 실행 (예정)
 │  ├─ components/
 │  │  ├─ standbyTab.component.ts       # StandbyTabComponent: 대기 탭
-│  │  ├─ unrestorableTab.component.ts  # UnrestorableTabComponent: 복원 불가 탭
-│  │  └─ groupManager.component.ts     # GroupManagerComponent: 설정 화면
+│  │  ├─ unrestorableTab.component.ts  # UnrestorableTabComponent: 복원 불가 탭 (예정)
+│  │  └─ groupManager.component.ts     # GroupManagerComponent: 설정 화면 (예정)
 │  ├─ providers/                       # 툴바, 단축키, 탭 우클릭 메뉴, 설정 탭, 복원
 │  └─ api.ts                           # TabStateContributor (다른 플러그인에 공개)
 └─ docs/PLAN.md

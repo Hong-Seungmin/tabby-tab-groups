@@ -12,7 +12,7 @@
     if (a.click) {
       const q = a.click.js ? `(${a.click.js})` : typeof a.click === 'string'
         ? `document.querySelector(${JSON.stringify(a.click)})`
-        : `[...document.querySelectorAll(${JSON.stringify(a.click.sel || 'button, .list-group-item, a, tab-header, .dropdown-item')})].find(e => e.innerText && e.innerText.replace(/\s+/g,' ').includes(${JSON.stringify(a.click.text)}))`
+        : `[...document.querySelectorAll(${JSON.stringify(a.click.sel || 'button, .list-group-item, a, tab-header, .dropdown-item')})].find(e => e.innerText && e.innerText.replace(/\\s+/g,'').includes(${JSON.stringify(a.click.text.replace(/\s+/g, ''))}))`
       const r = await ev(`(() => { const e = ${q}; if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width/2, b.y + b.height/2] })()`)
       if (!r) { console.log('NOT FOUND', JSON.stringify(a.click)); continue }
       const button = a.right ? 'right' : 'left'
@@ -31,6 +31,7 @@
     } else if (a.drag) {
       const rects = await ev("[...document.querySelectorAll('app-root .tabs > tab-header')].map(h => { const b = h.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })")
       const f = rects[a.drag.from], t = rects[a.drag.to]
+      if (!f || !t) { console.log('DRAG TARGET NOT FOUND', a.drag.from, a.drag.to); continue }
       const sx = f[0] + f[2] / 2, sy = f[1] + f[3] / 2
       const tx = a.drag.side === 'after' ? t[0] + t[2] * 0.85 : t[0] + t[2] * 0.15
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy })
@@ -44,7 +45,7 @@
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: sy, button: 'left', clickCount: 1 })
       console.log('dragged', a.drag.from, '->', a.drag.to, a.drag.side)
     } else if (a.modals) {
-      console.log('modals:', JSON.stringify(await ev("[...document.querySelectorAll('ngb-modal-window')].map(m => m.innerText.replace(/\s+/g, ' ').slice(0, 90))")))
+      console.log('modals:', JSON.stringify(await ev("[...document.querySelectorAll('ngb-modal-window')].map(m => m.innerText.replace(/\\s+/g, ' ').slice(0, 90))")))
     } else if (a.wait) {
       await new Promise(r => setTimeout(r, a.wait))
     } else if (a.eval) {
