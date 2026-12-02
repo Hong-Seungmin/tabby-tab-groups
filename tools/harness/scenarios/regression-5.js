@@ -6,8 +6,8 @@ const plus = { click: { js: "[...document.querySelectorAll('button.btn-tab-bar')
 // 탭 4개(t1..t4)를 만들고 t1~t3을 그룹 g로 묶는다. t4는 그룹 밖
 const setup = [
   { key: 'Escape' }, { wait: 300 }, c.resetTabs,
-  plus, { wait: 1800 }, plus, { wait: 1800 }, plus, { wait: 1800 }, plus, { wait: 1800 },
-  { eval: "return 'tabs: ' + window.__tabGroups.app.tabs.length" },
+  // 새 탭 버튼 클릭이 가끔 반영되지 않으므로, 정확히 4개가 될 때까지 확인한다 (아니면 중단)
+  { eval: "const s=window.__tabGroups; const btn=[...document.querySelectorAll('button.btn-tab-bar')][0]; for (let i=0; i<12 && s.app.tabs.length<4; i++) { btn.click(); await new Promise(r=>setTimeout(r,1500)) } if (s.app.tabs.length !== 4) throw new Error('setup: tabs=' + s.app.tabs.length); return 'tabs: 4'" },
   { eval: "const s=window.__tabGroups; s.app.tabs.forEach((t,i)=>{ t.customTitle='t'+(i+1) }); s.app.emitTabsChanged(); s.cfg.saved=[]; await s.config.save(); await s.zone.run(() => s.store.saveTabsAsGroup('g', s.app.tabs.slice(0,3))); document.body.click(); await new Promise(r=>setTimeout(r,600)); return 'setup'" },
 ]
 module.exports = [
@@ -16,7 +16,7 @@ module.exports = [
   { drag: { from: 3, to: 1, side: 'after' } }, { wait: 1200 }, st,
   ...setup,
   { eval: "return 'CASE A2: t4 first, drag t4 between t1 and t2'" },
-  { eval: "const s=window.__tabGroups; const t4=s.app.tabs[3]; s.tabOrder.applyOrder([t4, ...s.app.tabs.slice(0,3)]); document.body.click(); await new Promise(r=>setTimeout(r,600)); return 'reordered'" }, st,
+  { eval: "const s=window.__tabGroups; if (s.app.tabs.length !== 4) throw new Error('need 4 tabs'); const t4=s.app.tabs[3]; s.tabOrder.applyOrder([t4, ...s.app.tabs.slice(0,3)]); document.body.click(); await new Promise(r=>setTimeout(r,600)); return 'reordered'" }, st,
   { drag: { from: 0, to: 1, side: 'after' } }, { wait: 1200 }, st,
   ...setup,
   { eval: "return 'CASE B: drag head t1 between t2 and t3 -> expect t2,t1,t3 all in g'" },

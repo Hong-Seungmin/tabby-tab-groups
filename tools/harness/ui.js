@@ -49,7 +49,12 @@
     } else if (a.wait) {
       await new Promise(r => setTimeout(r, a.wait))
     } else if (a.eval) {
-      console.log(JSON.stringify(await ev(`(async () => { ${a.eval} })()`)))
+      const res = await send('Runtime.evaluate', { expression: `(async () => { ${a.eval} })()`, awaitPromise: true, returnByValue: true })
+      if (res.result?.exceptionDetails) {
+        console.log('STEP FAILED:', (res.result.exceptionDetails.exception?.description || res.result.exceptionDetails.text || '').split('\n')[0])
+        ws.close(); process.exit(1)
+      }
+      console.log(JSON.stringify(res.result?.result?.value))
     }
   }
   ws.close(); process.exit(0)
