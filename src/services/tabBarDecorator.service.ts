@@ -70,21 +70,27 @@ export class TabBarDecorator {
             }
             this.queue()
         })
-        window.addEventListener('resize', () => this.queue())
-        document.addEventListener('scroll', () => this.reposition(), true)
+        // DOM 감시·그리기는 모두 Angular 영역 밖에서 한다.
+        // 영역 안의 MutationObserver 콜백은 매번 Angular 변경 감지를 일으키고, 그 끝(onStable)에서
+        // ng-bootstrap 팝업(툴팁·드롭다운)이 위치를 다시 잡으며 class를 바꾼다. 팝업이 탭바 안에 있으면
+        // 그 class 변경이 다시 감시에 걸려 끝없이 반복돼 Tabby가 멈췄다 (0.4.4에서 수정).
+        this.zone.runOutsideAngular(() => {
+            window.addEventListener('resize', () => this.queue())
+            document.addEventListener('scroll', () => this.reposition(), true)
 
-        const observer = new MutationObserver(() => this.queue())
-        const attach = () => {
-            const el = document.querySelector(TABS_CONTAINER)
-            if (el) {
-                observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
-                new ResizeObserver(() => this.queue()).observe(el)
-                this.queue()
-            } else {
-                setTimeout(attach, 500)
+            const observer = new MutationObserver(() => this.queue())
+            const attach = () => {
+                const el = document.querySelector(TABS_CONTAINER)
+                if (el) {
+                    observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
+                    new ResizeObserver(() => this.queue()).observe(el)
+                    this.queue()
+                } else {
+                    setTimeout(attach, 500)
+                }
             }
-        }
-        attach()
+            attach()
+        })
     }
 
     queue (): void {
@@ -92,10 +98,10 @@ export class TabBarDecorator {
             return
         }
         this.queued = true
-        requestAnimationFrame(() => {
+        this.zone.runOutsideAngular(() => requestAnimationFrame(() => {
             this.queued = false
             this.decorate()
-        })
+        }))
     }
 
     /** 탭바의 tab-header 목록. 애니메이션으로 사라지는 중인 요소를 빼고, app.tabs와 개수가 맞을 때만 돌려준다 */
@@ -122,7 +128,7 @@ export class TabBarDecorator {
         const headers = this.headers()
         const tabs = this.app.tabs
         if (!headers) {
-            setTimeout(() => this.queue(), 150)
+            this.zone.runOutsideAngular(() => setTimeout(() => this.queue(), 150))
             return
         }
         const container = document.querySelector<HTMLElement>(TABS_CONTAINER)
@@ -195,7 +201,7 @@ export class TabBarDecorator {
             this.reposition()
             requestAnimationFrame(step)
         }
-        requestAnimationFrame(step)
+        this.zone.runOutsideAngular(() => requestAnimationFrame(step))
     }
 
     /** 이름표를 그룹 첫 탭 앞의 빈 자리에 맞춘다 */
