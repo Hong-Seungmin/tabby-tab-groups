@@ -44,14 +44,28 @@ export function needsStandby (token: any): boolean {
     return true
 }
 
-/** 프로필로 저장된 그룹용 토큰을 만든다 (Tabby 관례: 프로필 type "ssh" → 탭 토큰 "app:ssh-tab") */
+/**
+ * 프로필로 저장된 그룹용 토큰을 만든다 (Tabby 관례: 프로필 type "ssh" → 탭 토큰 "app:ssh-tab").
+ * ProfilesService.newTabParametersForProfile처럼 안쪽 탭에 프로필 이름·색·아이콘을 넣는다.
+ */
 export function tokenForProfile (profile: any): any {
+    const inner: any = { type: `app:${profile.type}-tab`, profile, tabTitle: profile.name ?? '' }
+    if (profile.color) {
+        inner.tabColor = profile.color
+    }
+    if (profile.icon) {
+        inner.tabIcon = profile.icon
+    }
+    if (profile.disableDynamicTitle) {
+        inner.disableDynamicTitle = true
+    }
     return {
         type: 'app:split-tab',
         ratios: [1],
         orientation: 'h',
         tabTitle: profile.name ?? '',
-        children: [{ type: `app:${profile.type}-tab`, profile }],
+        ...profile.color ? { tabColor: profile.color } : {},
+        children: [inner],
     }
 }
 
