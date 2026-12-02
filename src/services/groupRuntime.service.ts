@@ -103,7 +103,11 @@ export class GroupRuntimeService {
         }
     }
 
-    /** 그룹 접기/펼치기. 접을 때 활성 탭이 숨겨질 탭이면 첫 탭으로 옮긴다 */
+    /**
+     * 그룹 접기/펼치기. 접힌 그룹은 이름표만 남고 탭이 모두 숨는다.
+     * 접을 때 활성 탭이 그룹 안에 있으면 그룹 밖의 가장 가까운 탭(오른쪽 먼저)으로 옮긴다.
+     * 그룹 밖에 탭이 없으면 활성 탭은 그대로 둔다 (내용은 계속 보인다).
+     */
     setCollapsed (instanceId: string, collapsed: boolean): void {
         const g = this.groups.get(instanceId)
         if (!g || !!g.collapsed === collapsed) {
@@ -113,8 +117,14 @@ export class GroupRuntimeService {
         if (collapsed) {
             const members = this.groupMembers(instanceId)
             const active = this.app.activeTab
-            if (active && members.includes(active) && members[0] !== active) {
-                this.app.selectTab(members[0])
+            if (active && members.includes(active)) {
+                const tabs = this.app.tabs
+                const first = tabs.indexOf(members[0])
+                const last = tabs.indexOf(members[members.length - 1])
+                const outside = tabs[last + 1] ?? tabs[first - 1]
+                if (outside && !members.includes(outside)) {
+                    this.app.selectTab(outside)
+                }
             }
         }
         this.changed$.next()
@@ -127,10 +137,15 @@ export class GroupRuntimeService {
         }
     }
 
-    /** 접힌 그룹에서 숨겨진 탭인지 (첫 탭은 보인다) */
+    /** 접힌 그룹에서 완전히 숨는 탭인지 (첫 탭은 이름표 자리로 남는다) */
     isHidden (tab: BaseTabComponent): boolean {
         const g = this.groupOf(tab)
         return !!g?.collapsed && this.groupMembers(g.instanceId)[0] !== tab
+    }
+
+    /** 접힌 그룹에 속한 탭인지 (첫 탭 포함) */
+    isInCollapsedGroup (tab: BaseTabComponent): boolean {
+        return !!this.groupOf(tab)?.collapsed
     }
 
     recolor (instanceId: string, color: string): void {

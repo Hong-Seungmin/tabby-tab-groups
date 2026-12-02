@@ -33,6 +33,7 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
         }
         const group = this.runtime.groupOf(tab)
         const openGroups = [...this.runtime.groups.values()]
+        // 1) 그룹 만들기·넣기·없애기는 한곳에 모은다
         const items: MenuItemOptions[] = [
             {
                 label: '새 그룹 만들기…',
@@ -48,9 +49,15 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                     click: () => this.runtime.addToGroup(tab, g.instanceId),
                 })),
             },
+            {
+                label: '그룹 제거 (탭은 그대로 둠)',
+                enabled: !!group,
+                click: () => group && this.runtime.ungroup(group.instanceId),
+            },
         ]
         if (group) {
             const linked = !!(group.savedGroupId && this.store.find(group.savedGroupId))
+            // 2) 그룹 다루기
             items.push(
                 { type: 'separator' },
                 { label: `그룹 "${group.name}"`, enabled: false },
@@ -86,10 +93,13 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                         click: () => this.runtime.recolor(group.instanceId, color),
                     })),
                 },
-                { type: 'separator' },
                 { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
-                { label: '그룹 제거 (탭은 그대로 둠)', click: () => this.runtime.ungroup(group.instanceId) },
-                { label: '그룹의 탭 모두 닫기', click: () => this.runtime.closeGroup(group.instanceId) },
+                // 3) 탭을 닫는 동작은 영향이 커서 맨 아래에 따로 두고 확인을 받는다
+                { type: 'separator' },
+                {
+                    label: `그룹의 탭 ${this.runtime.groupMembers(group.instanceId).length}개 모두 닫기…`,
+                    click: () => this.actions.confirmCloseGroup(group.instanceId),
+                },
             )
         }
         return [{ label: PLUGIN_DISPLAY_NAME, submenu: items }]
