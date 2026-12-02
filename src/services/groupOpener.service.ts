@@ -1,0 +1,144 @@
+import { Injectable } from '@angular/core'
+import {
+    AppService, BaseTabComponent, ConfigService, NotificationsService, SplitTabComponent, TabRecoveryService, TabsService,
+} from 'tabby-core'
+import { StandbyTabComponent } from '../components/standbyTab.component'
+import { ConnectMode, TabGroupsConfig } from '../models'
+import { needsStandby } from '../util'
+import { GroupRuntimeService } from './groupRuntime.service'
+import { GroupStoreService } from './groupStore.service'
+import { TabGroupsLogService } from './log.service'
+import { TabOrderService } from './tabOrder.service'
+
+export interface OpenItem {
+    token: any
+    connect: ConnectMode
+    group: string | null
+}
+
+/** 저장된 그룹·마지막 세션을 탭으로 연다 */
+@Injectable({ providedIn: 'root' })
+export class GroupOpenerService {
+    constructor (
+        private app: AppService,
+        private config: ConfigService,
+        private tabRecovery: TabRecoveryService,
+        private tabsService: TabsService,
+        private notifications: NotificationsService,
+        private runtime: GroupRuntimeService,
+        private store: GroupStoreService,
+        private tabOrder: TabOrderService,
+        private logger: TabGroupsLogService,
+    ) { }
+
+    private get cfg (): TabGroupsConfig {
+        return this.config.store.tabGroups
+    }
+
+    async openGroup (savedGroupId: string, mode: 'append' | 'replace' = 'append'): Promise<void> {
+        const saved = this.store.find(savedGroupId)
+        if (!saved) {
+            return
+        }
+        if (mode === 'replace' && !await this.app.closeAllTabs()) {
+            return
+        }
+        const group = this.runtime.createGroup(saved)
+        const opened = await this.openItems(saved.tabs.map(t => ({ token: t.token, connect: t.connect, group: group.instanceId })))
+        this.activateAfterOpen(opened, saved.activeIndex)
+        this.logger.log('group-opened', { name: saved.name, tabs: opened.length })
+    }
+
+    /**
+     * 토큰 목록을 순서대로 탭으로 연다.
+     * addTabRaw()가 탭마다 selectTab()을 호출하므로 대기 탭은 열기가 끝날 때까지 비활성(armed=false)으로 둔다.
+     */
+    async openItems (items: OpenItem[]): Promise<BaseTabComponent[]> {
+        const opened: BaseTabComponent[] = []
+        await this.tabOrder.withoutTracking(async () => {
+            for (const item of items) {
+                let tab = await this.createTab(item)
+                if (!tab) {
+                    continue
+                }
+                tab = this.wrapIfNeeded(tab)
+                this.runtime.assign(tab, item.group)
+                this.app.addTabRaw(tab)
+                opened.push(tab)
+            }
+        })
+        this.runtime.normalize()
+        return opened
+    }
+
+    private async createTab (item: OpenItem): Promise<BaseTabComponent | null> {
+        if (item.connect === 'on-activate' && this.cfg.connectOnActivate && needsStandby(item.token)) {
+            const tab = this.tabsService.create({
+                type: StandbyTabComponent,
+                inputs: {
+                    innerToken: item.token,
+                    title: item.token.tabTitle || '',
+                    customTitle: item.token.tabCustomTitle || '',
+                    color: item.token.tabColor ?? null,
+                    icon: item.token.tabIcon ?? null,
+                    pinned: item.token.tabPinned ?? false,
+                },
+            })
+            this.logger.log('standby-created', item.token.tabCustomTitle || item.token.tabTitle)
+            return tab
+        }
+        const params = await this.tabRecovery.recoverTab(item.token)
+        if (!params) {
+            // F9(복원 불가 탭)는 M1에서 구현. 지금은 알림만 띄운다.
+            this.logger.log('recover-failed', item.token?.type)
+            this.notifications.error(`Tab Groups: 복원할 수 없는 탭 (${item.token?.type})`)
+            return null
+        }
+        return this.tabsService.create(params)
+    }
+
+    activateAfterOpen (opened: BaseTabComponent[], activeIndex: number): void {
+        for (const t of opened) {
+            if (t instanceof StandbyTabComponent) {
+                t.armed = true
+            }
+        }
+        const target = opened[Math.min(Math.max(activeIndex, 0), opened.length - 1)]
+        if (target) {
+            this.app.selectTab(target)
+            if (target instanceof StandbyTabComponent) {
+                this.activateStandby(target, 'active-after-open')
+            }
+        }
+    }
+
+    /** 대기 탭을 같은 위치의 실제 탭으로 바꾼다. 실제 탭이 바로 포커스를 받아 연결·인증이 이 탭 위에서 일어난다 */
+    async activateStandby (standby: StandbyTabComponent, reason: string): Promise<void> {
+        if (standby.activating) {
+            return
+        }
+        standby.activating = true
+        this.logger.log('standby-activate', { title: standby.customTitle || standby.title, reason })
+        const token = await this.tabRecovery.getFullRecoveryToken(standby, { includeState: false })
+        const params = token ? await this.tabRecovery.recoverTab(token) : null
+        if (!params) {
+            standby.activating = false
+            this.logger.log('standby-activate-failed', token?.type)
+            return
+        }
+        const tab = this.wrapIfNeeded(this.tabsService.create(params))
+        this.runtime.transferMembership(standby, tab)
+        this.app.addTabRaw(tab, this.app.tabs.indexOf(standby) + 1)
+        standby.destroy()
+    }
+
+    /** 최상위 탭은 Tabby 관례대로 SplitTabComponent로 감싼다 (openNewTab과 같은 동작) */
+    wrapIfNeeded (tab: BaseTabComponent): BaseTabComponent {
+        if (tab instanceof SplitTabComponent || tab instanceof StandbyTabComponent) {
+            return tab
+        }
+        const split = this.tabsService.create({ type: SplitTabComponent }) as SplitTabComponent
+        split.addTab(tab, null, 'r')
+        return split
+    }
+}

@@ -1,9 +1,11 @@
 import { NgModule } from '@angular/core'
 import { CommonModule } from '@angular/common'
 import TabbyCoreModule, { ConfigProvider, TabContextMenuItemProvider, ToolbarButtonProvider } from 'tabby-core'
-import { StandbyTabComponent } from './standbyTab.component'
-import { TabGroupsConfigProvider, TabGroupsContextMenuProvider, TabGroupsToolbarProvider } from './providers'
-import { TabGroupsService } from './tabGroups.service'
+import { StandbyTabComponent } from './components/standbyTab.component'
+import { TabGroupsConfigProvider } from './config'
+import { TabGroupsContextMenuProvider } from './providers/tabContextMenu.provider'
+import { TabGroupsToolbarProvider } from './providers/toolbar.provider'
+import { TabGroupsService } from './services/tabGroups.service'
 
 @NgModule({
     imports: [CommonModule, TabbyCoreModule],

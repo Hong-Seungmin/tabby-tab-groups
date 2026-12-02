@@ -1,0 +1,104 @@
+import { Injectable } from '@angular/core'
+import { Subject } from 'rxjs'
+import { AppService, BaseTabComponent } from 'tabby-core'
+import { OpenGroup, SavedGroup } from '../models'
+import { GROUP_COLORS, uid } from '../util'
+import { TabOrderService } from './tabOrder.service'
+
+/** 열린 그룹과 탭의 그룹 소속 */
+@Injectable({ providedIn: 'root' })
+export class GroupRuntimeService {
+    /** 열린 그룹 (instanceId → 그룹) */
+    readonly groups = new Map<string, OpenGroup>()
+    /** 그룹 구성이나 이름·색이 바뀌면 알린다 (탭바 표시 갱신용) */
+    readonly changed$ = new Subject<void>()
+    private membership = new WeakMap<BaseTabComponent, string>()
+
+    constructor (
+        private app: AppService,
+        private tabOrder: TabOrderService,
+    ) { }
+
+    createGroup (saved: Pick<SavedGroup, 'id' | 'name' | 'color'> | null, name?: string, color?: string): OpenGroup {
+        const group: OpenGroup = {
+            instanceId: uid(),
+            savedGroupId: saved?.id ?? null,
+            name: saved?.name ?? name ?? 'Group',
+            color: saved?.color ?? color ?? GROUP_COLORS[this.groups.size % GROUP_COLORS.length],
+        }
+        this.groups.set(group.instanceId, group)
+        return group
+    }
+
+    groupIdOf (tab: BaseTabComponent): string | undefined {
+        return this.membership.get(tab)
+    }
+
+    groupOf (tab: BaseTabComponent): OpenGroup | null {
+        const id = this.membership.get(tab)
+        return id ? this.groups.get(id) ?? null : null
+    }
+
+    groupMembers (instanceId: string): BaseTabComponent[] {
+        return this.app.tabs.filter(t => this.membership.get(t) === instanceId)
+    }
+
+    /** 순서는 건드리지 않고 소속만 정한다 */
+    assign (tab: BaseTabComponent, instanceId: string | null): void {
+        if (instanceId) {
+            this.membership.set(tab, instanceId)
+        } else {
+            this.membership.delete(tab)
+        }
+    }
+
+    /** 대기 탭이 실제 탭으로 바뀔 때 소속을 넘긴다 */
+    transferMembership (from: BaseTabComponent, to: BaseTabComponent): void {
+        const g = this.membership.get(from)
+        if (g) {
+            this.membership.set(to, g)
+        }
+    }
+
+    removeFromGroup (tab: BaseTabComponent): void {
+        this.membership.delete(tab)
+        this.normalize()
+    }
+
+    /** 그룹에 넣고 그룹 마지막 탭 뒤로 옮긴다 */
+    addToGroup (tab: BaseTabComponent, instanceId: string): void {
+        const members = this.groupMembers(instanceId).filter(t => t !== tab)
+        this.membership.set(tab, instanceId)
+        const order = this.app.tabs.filter(t => t !== tab)
+        const last = members[members.length - 1]
+        order.splice(last ? order.indexOf(last) + 1 : order.length, 0, tab)
+        this.tabOrder.applyOrder(order)
+        this.normalize()
+    }
+
+    rename (instanceId: string, name: string): void {
+        const g = this.groups.get(instanceId)
+        if (g) {
+            g.name = name
+            this.changed$.next()
+        }
+    }
+
+    async closeGroup (instanceId: string): Promise<void> {
+        for (const tab of this.groupMembers(instanceId)) {
+            await this.app.closeTab(tab, true)
+        }
+        this.groups.delete(instanceId)
+        this.changed$.next()
+    }
+
+    /** 탭이 0개가 된 열린 그룹을 정리한다 (저장된 그룹을 빈 상태로 덮어쓰지 않도록) */
+    normalize (): void {
+        for (const id of [...this.groups.keys()]) {
+            if (!this.app.tabs.some(t => this.membership.get(t) === id)) {
+                this.groups.delete(id)
+            }
+        }
+        this.changed$.next()
+    }
+}
