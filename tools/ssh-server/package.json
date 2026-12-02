@@ -1,0 +1,9 @@
+{
+  "name": "tab-groups-test-ssh-server",
+  "private": true,
+  "description": "Local SSH server for Tab Groups PoC tests",
+  "main": "server.js",
+  "dependencies": {
+    "ssh2": "1.17.0"
+  }
+}

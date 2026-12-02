@@ -1,0 +1,55 @@
+// usage: node ui.js '<json actions>'   actions: {click:"css"|{text:"..."}} {type:"txt"} {key:"Enter"} {wait:ms} {eval:"js"}
+;(async () => {
+  const actions = require(require("path").resolve(process.argv[2]))
+  const targets = await (await fetch(`http://127.0.0.1:${process.env.TABBY_CDP_PORT || 9334}/json`)).json()
+  const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl)
+  await new Promise(r => ws.onopen = r)
+  let id = 0; const pending = {}
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending[d.id]) { pending[d.id](d); delete pending[d.id] } }
+  const send = (method, params) => new Promise(r => { const i = ++id; pending[i] = r; ws.send(JSON.stringify({ id: i, method, params })) })
+  const ev = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value
+  for (const a of actions) {
+    if (a.click) {
+      const q = a.click.js ? `(${a.click.js})` : typeof a.click === 'string'
+        ? `document.querySelector(${JSON.stringify(a.click)})`
+        : `[...document.querySelectorAll(${JSON.stringify(a.click.sel || 'button, .list-group-item, a, tab-header, .dropdown-item')})].find(e => e.innerText && e.innerText.replace(/\s+/g,' ').includes(${JSON.stringify(a.click.text)}))`
+      const r = await ev(`(() => { const e = ${q}; if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width/2, b.y + b.height/2] })()`)
+      if (!r) { console.log('NOT FOUND', JSON.stringify(a.click)); continue }
+      const button = a.right ? 'right' : 'left'
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+        await send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button, clickCount: 1 })
+      console.log('clicked', JSON.stringify(a.click), r.map(Math.round).join(','))
+    } else if (a.type) {
+      await send('Input.insertText', { text: a.type })
+    } else if (a.key) {
+      const map = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], PageDown: [34, ''] }
+      const [code, text] = map[a.key] || [0, '']
+      const mods = a.mods || 0
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
+      if (text) await send('Input.dispatchKeyEvent', { type: 'char', text, key: a.key, modifiers: mods })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
+    } else if (a.drag) {
+      const rects = await ev("[...document.querySelectorAll('app-root .tabs > tab-header')].map(h => { const b = h.getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })")
+      const f = rects[a.drag.from], t = rects[a.drag.to]
+      const sx = f[0] + f[2] / 2, sy = f[1] + f[3] / 2
+      const tx = a.drag.side === 'after' ? t[0] + t[2] * 0.85 : t[0] + t[2] * 0.15
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy })
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sx, y: sy, button: 'left', clickCount: 1 })
+      const steps = 15
+      for (let i = 1; i <= steps; i++) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx + (tx - sx) * i / steps, y: sy, button: 'left', buttons: 1 })
+        await new Promise(r => setTimeout(r, 40))
+      }
+      await new Promise(r => setTimeout(r, 200))
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: sy, button: 'left', clickCount: 1 })
+      console.log('dragged', a.drag.from, '->', a.drag.to, a.drag.side)
+    } else if (a.modals) {
+      console.log('modals:', JSON.stringify(await ev("[...document.querySelectorAll('ngb-modal-window')].map(m => m.innerText.replace(/\s+/g, ' ').slice(0, 90))")))
+    } else if (a.wait) {
+      await new Promise(r => setTimeout(r, a.wait))
+    } else if (a.eval) {
+      console.log(JSON.stringify(await ev(`(async () => { ${a.eval} })()`)))
+    }
+  }
+  ws.close(); process.exit(0)
+})()

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+
+# 테스트용 SSH 서버: 호스트 키(개인키)와 기록은 저장소에 넣지 않는다
+tools/ssh-server/hostkey
+tools/ssh-server/hostkey.pub
+tools/ssh-server/events.log
+
+# 테스트 실행 중 생성되는 캡처
+tools/harness/*.png
