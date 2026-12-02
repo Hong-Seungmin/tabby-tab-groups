@@ -8,6 +8,8 @@ import { TabOrderService } from './tabOrder.service'
 
 /** 이 거리 이상 움직여야 끌기로 본다 (그 전에 놓으면 클릭 = 접기/펼치기) */
 const DRAG_THRESHOLD = 5
+/** 이웃 덩어리 크기(접힌 그룹은 이름표 길이)의 이 비율만큼 파고들면 자리를 바꾼다 */
+const SWAP_RATIO = 0.4
 
 /** 탭바의 한 덩어리: 그룹 밖의 탭 하나 또는 그룹 하나 */
 interface Unit {
@@ -168,10 +170,29 @@ export class GroupLabelDragService {
         const pos = d.vertical ? e.clientY : e.clientX
         const delta = pos - d.startPos
         const dragged = d.units[d.index]
-        const center = (dragged.start + dragged.end) / 2 + delta
+        const draggedStart = dragged.start + delta
+        const draggedEnd = dragged.end + delta
         const others = d.units.filter((_, k) => k !== d.index)
-        // 놓일 자리: 중심이 끄는 그룹의 중심보다 앞에 있는 덩어리 수
-        const target = others.filter(u => (u.start + u.end) / 2 < center).length
+        // 놓일 자리: 끄는 그룹의 앞쪽 끝이 이웃 덩어리 안으로 그 크기의 SWAP_RATIO만큼 들어가면 그 덩어리를 넘어간 것으로 본다.
+        // (중심 기준이면 긴 그룹일수록 훨씬 멀리 끌어야 해서, 그룹 길이에 따라 앞으로 못 가는 문제가 있었다)
+        let target = 0
+        for (const u of others) {
+            const k = d.units.indexOf(u)
+            const size = u.end - u.start
+            if (k < d.index) {
+                // 앞쪽 덩어리: 끄는 그룹의 왼쪽(위쪽) 끝이 그 덩어리 오른쪽 끝에서 40% 안으로 들어오면 그 앞으로 간다
+                const passed = draggedStart < u.end - size * SWAP_RATIO
+                if (!passed) {
+                    target++
+                }
+            } else {
+                // 뒤쪽 덩어리: 끄는 그룹의 오른쪽(아래쪽) 끝이 그 덩어리 왼쪽 끝에서 40% 안으로 들어오면 그 뒤로 간다
+                const passed = draggedEnd > u.start + size * SWAP_RATIO
+                if (passed) {
+                    target++
+                }
+            }
+        }
         d.target = target
         const axis = d.vertical ? 'translateY' : 'translateX'
         others.forEach((u, j) => {

@@ -19,7 +19,7 @@ module.exports = [
   { click: { js: label('G1') } }, { wait: 600 }, st,
   { click: { js: label('G2') } }, { wait: 600 }, st,
   ...setup,
-  { eval: "return 'CHECK 3: drag G1 label onto the middle of G2 (between b1 and b2) -> preview shows G2 moving aside as a whole; drop places G1 after G2, not inside'" },
+  { eval: "return 'CHECK 3: drag G1 label onto the middle of G2 (between b1 and b2) -> preview shows G2 moving aside as a whole; drop never lands inside G2'" },
   { dragEl: { from: label('G1'), to: header(3), axis: 'x', edge: 'left', midEval: `return { srcMoved: getComputedStyle(${header(0)}).transform !== 'none', g2Shift: [${header(2)}, ${header(3)}].map(h => h.style.transform), xShift: ${header(4)}.style.transform, labelG2: ${label('G2')}.style.transform }` } }, { wait: 900 }, st,
   { eval: "return 'CHECK 4: drag G1 label back before G2 -> G1 first'" },
   { dragEl: { from: label('G1'), to: label('G2'), axis: 'x', edge: 'left' } }, { wait: 900 }, st,
