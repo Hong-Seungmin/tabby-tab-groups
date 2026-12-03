@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core'
 import { debounceTime } from 'rxjs/operators'
 import { AppService, ConfigService, NotificationsService, SelectorService } from 'tabby-core'
 import { ConnectMode, LastSession, TabKitConfig } from '../models'
+import { AutoGroupService } from './autoGroup.service'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -55,6 +56,7 @@ export class SessionRestoreService {
         private opener: GroupOpenerService,
         private logger: TabKitLogService,
         private tabOrder: TabOrderService,
+        private autoGroup: AutoGroupService,
     ) { }
 
     private get cfg (): TabKitConfig {
@@ -79,6 +81,7 @@ export class SessionRestoreService {
                 await this.onStartup()
             } finally {
                 this.startupDone = true
+                this.autoGroup.ready = true
             }
         }, 300))
     }
@@ -206,6 +209,15 @@ export class SessionRestoreService {
                 callback: () => this.restoreFromHistory(k),
             })
         })
+        for (const w of this.cfg.workspaces ?? []) {
+            options.push({
+                name: w.name,
+                description: `${w.session.tabs.length}개 탭`,
+                group: '작업 공간',
+                weight: 5,
+                callback: () => this.openSession(w.session),
+            })
+        }
         options.push({ name: '빈 상태로 시작', weight: 30, callback: () => null })
         await this.selector.show('TabKit: 무엇을 열까요?', options).catch(() => null)
     }
@@ -214,21 +226,8 @@ export class SessionRestoreService {
         if (this.app.tabs.length === 0 && reason === 'debounced') {
             return // 모든 탭을 닫은 상태로 덮어쓰지 않는다 (종료 시 저장은 별도)
         }
-        const tabs: LastSession['tabs'] = []
-        for (const tab of this.app.tabs) {
-            const token = await this.snapshot.captureTab(tab)
-            if (token) {
-                tabs.push({ token, group: this.runtime.groupIdOf(tab) ?? null })
-            }
-        }
-        const usedGroups = new Set(tabs.map(t => t.group).filter(Boolean))
-        const session: LastSession = {
-            savedAt: new Date().toISOString(),
-            reason,
-            tabs,
-            groups: [...this.runtime.groups.values()].filter(g => usedGroups.has(g.instanceId)),
-            activeIndex: this.app.tabs.indexOf(this.app.activeTab!),
-        }
+        const session = await this.captureSession(reason)
+        const tabs = session.tabs
         const json = JSON.stringify(session)
         try {
             window.localStorage[LAST_SESSION_KEY] = json
@@ -239,6 +238,25 @@ export class SessionRestoreService {
             this.logger.log('last-session-store-failed', String(e))
         }
         this.logger.log('last-session-saved', { reason, tabs: tabs.length, bytes: json.length })
+    }
+
+    /** 지금 열린 탭과 그룹 전체 (마지막 세션·작업 공간에 쓴다) */
+    async captureSession (reason: string): Promise<LastSession> {
+        const tabs: LastSession['tabs'] = []
+        for (const tab of this.app.tabs) {
+            const token = await this.snapshot.captureTab(tab)
+            if (token) {
+                tabs.push({ token, group: this.runtime.groupIdOf(tab) ?? null })
+            }
+        }
+        const usedGroups = new Set(tabs.map(t => t.group).filter(Boolean))
+        return {
+            savedAt: new Date().toISOString(),
+            reason,
+            tabs,
+            groups: [...this.runtime.groups.values()].filter(g => usedGroups.has(g.instanceId)).map(g => ({ ...g })),
+            activeIndex: this.app.tabs.indexOf(this.app.activeTab!),
+        }
     }
 
     private readSession (raw: string | undefined): LastSession | null {
@@ -314,7 +332,7 @@ export class SessionRestoreService {
         }
     }
 
-    private async openSession (session: LastSession): Promise<void> {
+    async openSession (session: LastSession): Promise<void> {
         const idMap = new Map<string, string>()
         // 같은 그룹은 동시에 하나만: 이미 열려 있는 그룹(저장된 그룹은 id, 저장 안 된 그룹은 이름으로 비교)은 그 탭까지 건너뛴다
         const skipped = new Set<string>()

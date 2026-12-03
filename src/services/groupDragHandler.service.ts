@@ -2,6 +2,7 @@ import { Injectable, NgZone } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { TabKitConfig } from '../models'
 import { findMovedCandidates } from '../util'
+import { AutoGroupService } from './autoGroup.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
@@ -32,6 +33,7 @@ export class GroupDragHandler {
         private runtime: GroupRuntimeService,
         private tabOrder: TabOrderService,
         private logger: TabKitLogService,
+        private autoGroup: AutoGroupService,
         private zone: NgZone,
     ) { }
 
@@ -49,6 +51,7 @@ export class GroupDragHandler {
         this.app.tabDragActive$.subscribe(tab => {
             if (tab && !this.app.tabs.includes(tab)) {
                 this.paneDrag = { before: [...this.app.tabs], finishing: false }
+                this.autoGroup.paneDragging = true
             } else if (!tab && this.paneDrag && !this.paneDrag.finishing) {
                 // Tabby는 드래그 종료(null)를 탭 배열을 마지막으로 옮기기 "전"에 한 번, 끝난 뒤 한 번 더 알린다.
                 // 모든 변경이 끝난 뒤 한 번만 정리하도록 잠시 기다린다 (그동안 들어오는 변경은 무시)
@@ -56,6 +59,7 @@ export class GroupDragHandler {
                 const before = this.paneDrag.before
                 setTimeout(() => {
                     this.paneDrag = null
+                    this.autoGroup.paneDragging = false
                     try {
                         this.finishPaneDrag(before)
                     } catch (e) {

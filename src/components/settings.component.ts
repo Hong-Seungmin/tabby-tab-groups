@@ -1,12 +1,16 @@
 import { Component } from '@angular/core'
-import { AppService, ConfigService } from 'tabby-core'
-import { GroupTab, SavedGroup, TabKitConfig, ToolbarConfig } from '../models'
+import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
+import { AutoGroupConfig, AutoGroupRule, GroupTab, SavedGroup, TabKitConfig, ToolbarConfig } from '../models'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
-import { TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
+import { AUTO_GROUP_FIELDS, AutoGroupService, compile } from '../services/autoGroup.service'
+import { WorkspaceService } from '../services/workspace.service'
+import { SERVER_INFO_EXAMPLES } from '../services/serverInfo.service'
+import { ServerInfoConfig } from '../models'
+import { COPY_PRESETS, TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
 /**
@@ -71,6 +75,22 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             </div>
         </div>
 
+        <h5 class="mt-4">작업 공간</h5>
+        <div class="text-muted mb-2">
+            열린 탭과 그룹 전체를 이름 붙여 저장해 둡니다. 이전 세션 기록과 달리 직접 지울 때까지 남습니다.
+            저장은 툴바의 TabKit 버튼 → "지금 상태를 작업 공간으로 저장…" 또는 명령 팔레트에서, 여는 것은 같은 메뉴나 시작할 때 "물어보기"에서 합니다.
+            열 때는 지금 탭 뒤에 더하고, 이미 열려 있는 그룹은 건너뜁니다.
+        </div>
+        <div *ngIf="!workspaces.list.length" class="text-muted mb-2">저장된 작업 공간이 없습니다.</div>
+        <div class="d-flex align-items-center tk-row mb-1 tk-ws" *ngFor="let w of workspaces.list">
+            <input class="form-control tk-name" [value]="w.name" (change)="workspaces.rename(w.id, $any($event.target).value)" title="이름 (바꾸면 바로 저장)">
+            <span class="text-muted tk-grow tk-small">{{ workspaces.describe(w) }} · {{ w.savedAt | date:'yyyy-MM-dd HH:mm' }} 저장</span>
+            <button class="btn btn-link btn-sm" (click)="workspaces.open(w.id)">열기</button>
+            <button class="btn btn-link btn-sm" (click)="overwriteWorkspace(w.id)" title="지금 열린 탭과 그룹으로 바꿉니다">지금 상태로 덮어쓰기</button>
+            <button class="btn btn-link btn-sm text-danger" (click)="removeWorkspace(w.id)">삭제</button>
+        </div>
+        <button class="btn btn-secondary btn-sm mt-1" (click)="workspaces.saveWithPrompt()" [disabled]="!app.tabs.length">지금 상태를 작업 공간으로 저장</button>
+
         <h5 class="mt-4">이전 세션 기록</h5>
         <div class="text-muted mb-2">
             종료할 때의 탭 상태를 최근 {{ historySize }}개까지 기록합니다. 같은 상태로 다시 종료하면 새로 쌓지 않고 시각만 갱신해 맨 위로 올립니다.
@@ -115,6 +135,33 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <div class="description">탭바의 그룹 이름표를 끌면 그룹 전체가 함께 이동합니다 (이름표 클릭은 접기/펼치기)</div>
             </div>
             <toggle [(ngModel)]="cfg.dragGroupByHead" (ngModelChange)="save()"></toggle>
+        </div>
+
+        <h5 class="mt-4">자동 그룹 배정</h5>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">규칙으로 새 탭을 그룹에 넣기</div>
+                <div class="description">그룹 밖에서 새로 연 탭이 규칙에 맞으면 그 이름의 그룹에 넣습니다. 위에서부터 처음 맞는 규칙 하나만 씁니다. 그룹이 열려 있지 않으면 같은 이름의 저장된 그룹 색으로(없으면 새로) 만듭니다. 그룹 열기·세션 복원으로 열린 탭과 분할 pane을 끌어낸 탭에는 쓰지 않습니다</div>
+            </div>
+            <toggle [(ngModel)]="ag.enabled" (ngModelChange)="save()"></toggle>
+        </div>
+        <div [class.tk-disabled]="!ag.enabled">
+            <div class="d-flex align-items-center tk-row mb-1 tk-rule" *ngFor="let r of ag.rules; let i = index">
+                <toggle [(ngModel)]="r.enabled" (ngModelChange)="save()" title="이 규칙 사용"></toggle>
+                <select class="form-control tk-field" [(ngModel)]="r.field" (ngModelChange)="save()" title="무엇을 볼지">
+                    <option *ngFor="let f of autoFields" [ngValue]="f.value">{{ f.label }}</option>
+                </select>
+                <input class="form-control tk-grow tk-mono" [(ngModel)]="r.pattern" (change)="save()" [class.is-invalid]="!patternValid(r.pattern)" placeholder="정규식 예: ^10\.255\." title="정규식 (대소문자 무시). 일부만 맞아도 됩니다. 처음부터 맞추려면 ^, 끝까지는 $">
+                <span class="tk-small">→</span>
+                <input class="form-control tk-group-name" [(ngModel)]="r.group" (change)="save()" [attr.list]="'tk-group-names'" placeholder="그룹 이름">
+                <span class="tk-small text-muted tk-match" [title]="ruleMatchTitle(r)">{{ ruleMatchText(r) }}</span>
+                <button class="btn btn-link btn-sm" [disabled]="i === 0" (click)="moveRule(i, -1)" title="위로 (먼저 확인)">▲</button>
+                <button class="btn btn-link btn-sm" [disabled]="i === ag.rules.length - 1" (click)="moveRule(i, 1)" title="아래로">▼</button>
+                <button class="btn btn-link btn-sm text-danger" (click)="removeRule(i)" title="삭제">✕</button>
+            </div>
+            <datalist id="tk-group-names"><option *ngFor="let g of store.saved" [value]="g.name"></option></datalist>
+            <button class="btn btn-secondary btn-sm mt-1" (click)="addRule()">규칙 추가</button>
+            <div class="tk-small text-muted mt-1">오른쪽 숫자는 지금 열린 탭 중 그 규칙에 맞는 탭 수입니다 (규칙을 시험해 볼 때 쓰세요).</div>
         </div>
 
         <h5 class="mt-4">저장된 그룹</h5>
@@ -202,6 +249,63 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <button class="btn btn-secondary btn-sm mt-1" (click)="addProfileName()" [disabled]="!tb.enabled || !toolbarProfiles().length">프로필 규칙 추가</button>
             <div class="tk-small text-muted mt-1" *ngIf="!toolbarProfiles().length">SSH·Telnet·Serial 프로필이 없습니다.</div>
         </div>
+
+        <h5 class="mt-4">우클릭 → 복사</h5>
+        <div class="text-muted tk-small mb-2">툴바의 이름을 우클릭하면 나오는 "복사"가 클립보드에 넣을 형식입니다. 위의 이름 바꾸기를 꺼도 쓸 수 있습니다. 변수는 이름과 같습니다.</div>
+        <div class="d-flex align-items-center tk-row mb-2">
+            <select class="form-control tk-preset" [ngModel]="copyPresetOf(tb.copyFormat)" (ngModelChange)="setCopyPreset($event)">
+                <option *ngFor="let p of copyPresets" [ngValue]="p.value">{{ p.label }}</option>
+                <option [ngValue]="customPreset">사용자 지정</option>
+            </select>
+            <input class="form-control tk-grow tk-mono" *ngIf="copyPresetOf(tb.copyFormat) === customPreset" [(ngModel)]="tb.copyFormat" (change)="saveToolbar()" [placeholder]="copyPlaceholder">
+        </div>
+        <div class="tk-small mb-3" *ngIf="activeCopyPreview() as cp">현재 탭 미리보기: <b class="tk-mono">{{ cp }}</b></div>
+        <div class="text-muted tk-small mb-2">프로필별 복사 형식 (기본 형식보다 우선)</div>
+        <div class="d-flex align-items-center tk-row mb-1" *ngFor="let r of tb.copyProfileFormats; let i = index">
+            <select class="form-control tk-profile" [(ngModel)]="r.profileId" (ngModelChange)="saveToolbar()">
+                <option *ngFor="let p of toolbarProfiles()" [ngValue]="p.id">{{ p.name }} ({{ p.type }})</option>
+            </select>
+            <input class="form-control tk-grow tk-mono" [(ngModel)]="r.name" (change)="saveToolbar()" [placeholder]="copyPlaceholder">
+            <button class="btn btn-link btn-sm" (click)="removeCopyRule(i)" title="삭제">✕</button>
+        </div>
+        <button class="btn btn-secondary btn-sm mt-1" (click)="addCopyRule()" [disabled]="!toolbarProfiles().length">프로필 규칙 추가</button>
+
+        <h5 class="mt-4">서버 정보</h5>
+        <div class="d-flex align-items-center mb-2">
+            <div class="me-auto">
+                <div>툴바에 서버 정보 표시</div>
+                <div class="text-muted tk-small">
+                    SSH 서버에서 아래 명령을 돌려 결과를 툴바 이름 뒤에 작게 보입니다. 터미널에는 아무것도 입력하지 않고, 같은 연결에 별도 실행 채널을 열어 돌립니다.
+                    지금 보고 있는 탭만 갱신합니다. 길면 한 줄로 줄이고, 툴바 폭을 넘으면 잘라 흐리게 보입니다. 전체 값은 마우스를 올리면 보입니다.
+                </div>
+            </div>
+            <toggle [(ngModel)]="info.enabled" (ngModelChange)="saveToolbar()"></toggle>
+        </div>
+        <div [class.tk-disabled]="!info.enabled">
+            <div class="d-flex align-items-center tk-row mb-2">
+                <span>갱신 주기</span>
+                <input type="number" min="3" class="form-control tk-num" [(ngModel)]="info.interval" (change)="saveToolbar()" title="초 (최소 3초)"><span class="text-muted">초</span>
+                <span class="ms-3">명령 시간 제한</span>
+                <input type="number" min="1" class="form-control tk-num" [(ngModel)]="info.timeout" (change)="saveToolbar()" title="명령 하나가 이 시간 안에 끝나지 않으면 멈춥니다 (서버에 timeout 명령이 있을 때)"><span class="text-muted">초</span>
+            </div>
+            <div class="d-flex align-items-center tk-row mb-1 tk-info-row" *ngFor="let it of info.items; let i = index">
+                <toggle [(ngModel)]="it.enabled" (ngModelChange)="saveToolbar()" title="이 항목 사용"></toggle>
+                <input class="form-control tk-label-in" [(ngModel)]="it.label" (change)="saveToolbar()" placeholder="이름" title="툴바에 결과 앞에 붙는 짧은 이름">
+                <input class="form-control tk-grow tk-mono" [(ngModel)]="it.command" (change)="saveToolbar()" placeholder="명령 예: uptime -p" title="서버의 /bin/sh에서 돌릴 명령. 파이프·따옴표 그대로 쓸 수 있습니다. 여러 줄 결과는 한 줄로 합칩니다">
+                <select class="form-control tk-info-profile" [(ngModel)]="it.profileId" (ngModelChange)="saveToolbar()" title="이 명령을 돌릴 연결">
+                    <option [ngValue]="''">모든 SSH 연결</option>
+                    <option *ngFor="let p of sshProfiles()" [ngValue]="p.id">{{ p.name }}</option>
+                </select>
+                <button class="btn btn-link btn-sm" (click)="moveInfo(i, -1)" [disabled]="i === 0" title="위로">▲</button>
+                <button class="btn btn-link btn-sm" (click)="moveInfo(i, 1)" [disabled]="i === info.items.length - 1" title="아래로">▼</button>
+                <button class="btn btn-link btn-sm" (click)="removeInfo(i)" title="삭제">✕</button>
+            </div>
+            <div class="d-flex tk-row mt-1">
+                <button class="btn btn-secondary btn-sm" (click)="addInfo()">항목 추가</button>
+                <button class="btn btn-secondary btn-sm" (click)="addInfoExamples()" title="부하, 메모리, 디스크, 가동 시간 (리눅스 기준)">예시 넣기</button>
+            </div>
+            <div class="text-muted tk-small mt-1">명령은 서버에서 그대로 실행됩니다. 오래 걸리거나 서버 상태를 바꾸는 명령은 넣지 마세요.</div>
+        </div>
     </div>
 </div>
     `,
@@ -216,7 +320,13 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-connect { width: 170px }
         .tk-tabs { padding-left: 24px }
         .tk-preset { width: 240px }
+        .tk-field { width: 150px }
+        .tk-group-name { width: 160px }
+        .tk-match { min-width: 70px }
         .tk-profile { width: 260px }
+        .tk-num { width: 80px }
+        .tk-label-in { width: 110px }
+        .tk-info-profile { width: 200px }
         .tk-tab-title { flex: 1 1 200px }
         .tk-tab-color { width: 150px }
         .tk-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }
@@ -257,6 +367,10 @@ export class TabKitSettingsComponent {
     /** 사용자 지정을 고른 뒤 아직 미리 정한 형식과 같은 값일 때도 입력칸을 보여 준다 */
     customEditing = false
     formatPlaceholder = '예: {name} - {host}'
+    copyPresets = COPY_PRESETS
+    autoFields = AUTO_GROUP_FIELDS
+    copyCustomEditing = false
+    copyPlaceholder = '예: {user}@{host}'
     colors = GROUP_COLORS
     colorNames = GROUP_COLOR_NAMES
     profileExample = '{"profile": "프로필 이름"}'
@@ -269,10 +383,12 @@ export class TabKitSettingsComponent {
         public actions: GroupActionsService,
         public transfer: GroupTransferService,
         private runtime: GroupRuntimeService,
-        private app: AppService,
+        public app: AppService,
         private config: ConfigService,
         private sessionRestore: SessionRestoreService,
         private toolbarName: ToolbarNameService,
+        private autoGroup: AutoGroupService,
+        public workspaces: WorkspaceService,
     ) {
         this.history = this.sessionRestore.listHistory()
     }
@@ -284,6 +400,77 @@ export class TabKitSettingsComponent {
     /** Tabby 기본 "Restore terminal tabs on app start"가 켜져 있으면 TabKit 시작 동작은 쓰지 않는다 */
     get builtinRestore (): boolean {
         return !!this.config.store.recoverTabs
+    }
+
+    // ------------------------------------------------------- 작업 공간
+
+    async overwriteWorkspace (id: string): Promise<void> {
+        const w = this.workspaces.find(id)
+        const choice = await this.actions.choose(`작업 공간 "${w?.name}"을(를) 지금 상태로 덮어쓸까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: '덮어쓰기', description: `지금 열린 탭 ${this.app.tabs.length}개와 그룹으로 바꿉니다`, result: 'ok' },
+        ])
+        if (choice === 'ok') {
+            await this.workspaces.overwrite(id)
+        }
+    }
+
+    async removeWorkspace (id: string): Promise<void> {
+        const w = this.workspaces.find(id)
+        const choice = await this.actions.choose(`작업 공간 "${w?.name}"을(를) 삭제할까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: '삭제', description: '열려 있는 탭은 닫히지 않습니다', result: 'ok' },
+        ])
+        if (choice === 'ok') {
+            await this.workspaces.remove(id)
+        }
+    }
+
+    // ------------------------------------------------------- 자동 그룹 배정
+
+    get ag (): AutoGroupConfig {
+        return this.cfg.autoGroup
+    }
+
+    patternValid (pattern: string): boolean {
+        return !pattern || !!compile(pattern)
+    }
+
+    addRule (): void {
+        this.ag.rules = [...this.ag.rules, { enabled: true, field: 'host', pattern: '', group: this.store.saved[0]?.name ?? '' }]
+        this.save()
+    }
+
+    removeRule (i: number): void {
+        this.ag.rules = this.ag.rules.filter((_, j) => j !== i)
+        this.save()
+    }
+
+    moveRule (i: number, d: number): void {
+        const list = [...this.ag.rules]
+        const [r] = list.splice(i, 1)
+        list.splice(i + d, 0, r)
+        this.ag.rules = list
+        this.save()
+    }
+
+    private ruleMatches (r: AutoGroupRule): BaseTabComponent[] {
+        return this.app.tabs.filter(t => this.autoGroup.matches({ ...r, enabled: true }, t))
+    }
+
+    ruleMatchText (r: AutoGroupRule): string {
+        if (!this.patternValid(r.pattern)) {
+            return '식 오류'
+        }
+        return r.pattern && r.group ? `맞는 탭 ${this.ruleMatches(r).length}개` : ''
+    }
+
+    ruleMatchTitle (r: AutoGroupRule): string {
+        if (!this.patternValid(r.pattern)) {
+            return '정규식이 올바르지 않습니다'
+        }
+        const names = this.ruleMatches(r).map(t => t.customTitle || t.title)
+        return names.length ? '지금 열린 탭 중 맞는 탭: ' + names.join(', ') : '지금 열린 탭 중 맞는 탭이 없습니다'
     }
 
     // ------------------------------------------------------- 툴바
@@ -333,6 +520,76 @@ export class TabKitSettingsComponent {
             return null
         }
         return this.toolbarName.nameFor(terminal, top) || '(Tabby 원래 이름)'
+    }
+
+    copyPresetOf (format: string): string {
+        return !this.copyCustomEditing && this.copyPresets.some(p => p.value === format) ? format : this.customPreset
+    }
+
+    setCopyPreset (value: string): void {
+        this.copyCustomEditing = value === this.customPreset
+        if (!this.copyCustomEditing) {
+            this.tb.copyFormat = value
+        }
+        this.saveToolbar()
+    }
+
+    addCopyRule (): void {
+        const list = this.tb.copyProfileFormats ?? []
+        const used = new Set(list.map(r => r.profileId))
+        const first = this.toolbarProfiles().find(p => !used.has(p.id)) ?? this.toolbarProfiles()[0]
+        this.tb.copyProfileFormats = [...list, { profileId: first.id, name: '' }]
+        this.saveToolbar()
+    }
+
+    // ------------------------------------------------------- 서버 정보
+
+    get info (): ServerInfoConfig {
+        return this.tb.info
+    }
+
+    sshProfiles (): { id: string, name: string }[] {
+        return this.toolbarProfiles().filter(p => p.type === 'ssh')
+    }
+
+    addInfo (): void {
+        this.info.items = [...this.info.items, { enabled: true, label: '', command: '', profileId: '' }]
+        this.saveToolbar()
+    }
+
+    addInfoExamples (): void {
+        const have = new Set(this.info.items.map(i => i.command))
+        this.info.items = [...this.info.items, ...SERVER_INFO_EXAMPLES.filter(e => !have.has(e.command)).map(e => ({ ...e }))]
+        this.saveToolbar()
+    }
+
+    moveInfo (i: number, d: number): void {
+        const list = [...this.info.items]
+        const [x] = list.splice(i, 1)
+        list.splice(i + d, 0, x)
+        this.info.items = list
+        this.saveToolbar()
+    }
+
+    removeInfo (i: number): void {
+        this.info.items = this.info.items.filter((_, j) => j !== i)
+        this.saveToolbar()
+    }
+
+    removeCopyRule (i: number): void {
+        this.tb.copyProfileFormats = (this.tb.copyProfileFormats ?? []).filter((_, j) => j !== i)
+        this.saveToolbar()
+    }
+
+    /** 지금 터미널 탭에서 우클릭 → 복사로 복사될 글자 */
+    activeCopyPreview (): string | null {
+        const tabs = this.app.tabs.filter(t => typeof (t as any).getAllTabs === 'function')
+        const top = tabs.find(t => t === this.app.activeTab) ?? tabs[0]
+        const terminal = top ? (top as any).getFocusedTab?.() ?? (top as any).getAllTabs()[0] : null
+        if (!top || !terminal?.profile || !['ssh', 'telnet', 'serial'].includes(terminal.profile.type)) {
+            return null
+        }
+        return this.toolbarName.copyTextFor(terminal, top) || null
     }
 
     previewToolbar (): void {

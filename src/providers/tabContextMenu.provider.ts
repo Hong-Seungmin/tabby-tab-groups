@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core'
 import { AppService, BaseTabComponent, MenuItemOptions, TabContextMenuItemProvider } from 'tabby-core'
+import { ConnectionWatchService } from '../services/connectionWatch.service'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupOpenerService } from '../services/groupOpener.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
@@ -25,6 +26,7 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
         private store: GroupStoreService,
         private actions: GroupActionsService,
         private opener: GroupOpenerService,
+        private connections: ConnectionWatchService,
     ) {
         super()
     }
@@ -109,6 +111,16 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                     })),
                 },
                 { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
+            )
+            const dead = this.connections.disconnectedIn(group.instanceId).length
+            if (dead) {
+                items.push(
+                    { type: 'separator' },
+                    { label: `끊긴 연결 ${dead}개 다시 연결`, click: () => this.connections.reconnectGroup(group.instanceId) },
+                    { label: `끊긴 연결 ${dead}개 닫기`, click: () => this.connections.closeDisconnected(group.instanceId) },
+                )
+            }
+            items.push(
                 // 3) 탭을 닫는 동작은 영향이 커서 맨 아래에 따로 두고 확인을 받는다
                 { type: 'separator' },
                 {

@@ -6,6 +6,7 @@ import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { SessionRestoreService, formatTime } from './sessionRestore.service'
+import { WorkspaceService } from './workspace.service'
 
 /**
  * 사용자 동작 (F2 그룹으로 저장, F3 그룹 열기, F5 실행 진입점).
@@ -21,6 +22,7 @@ export class GroupActionsService {
         private runtime: GroupRuntimeService,
         private opener: GroupOpenerService,
         private sessionRestore: SessionRestoreService,
+        private workspaces: WorkspaceService,
     ) { }
 
     /** 즐겨찾기 → 최근 사용 → 목록 순서 */
@@ -51,6 +53,25 @@ export class GroupActionsService {
                 callback: () => this.open(s.id),
             }
         })
+        // 작업 공간: 이름 붙여 저장한 탭·그룹 전체
+        for (const w of this.workspaces.list) {
+            options.push({
+                name: w.name,
+                description: `${this.workspaces.describe(w)} · ${formatTime(w.savedAt)} 저장`,
+                group: '작업 공간 열기',
+                weight: 5,
+                callback: () => this.workspaces.open(w.id),
+            })
+        }
+        if (this.app.tabs.length) {
+            options.push({
+                name: '지금 상태를 작업 공간으로 저장…',
+                description: `열린 탭 ${this.app.tabs.length}개와 그룹을 이름 붙여 저장합니다`,
+                group: '작업 공간 열기',
+                weight: 6,
+                callback: () => this.workspaces.saveWithPrompt(),
+            })
+        }
         // 이전 세션 열기: 종료 시점 기록 (최신순). 지금 탭 뒤에 추가로 연다
         this.sessionRestore.listHistory().forEach((h, k) => {
             options.push({

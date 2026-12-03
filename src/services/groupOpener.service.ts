@@ -6,6 +6,7 @@ import { StandbyTabComponent } from '../components/standbyTab.component'
 import { UnrestorableTabComponent } from '../components/unrestorableTab.component'
 import { ConnectMode, OpenGroup, TabKitConfig } from '../models'
 import { needsStandby } from '../util'
+import { AutoGroupService } from './autoGroup.service'
 import { ContributorsService } from './contributors.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -32,6 +33,7 @@ export class GroupOpenerService {
         private tabOrder: TabOrderService,
         private logger: TabKitLogService,
         private contributors: ContributorsService,
+        private autoGroup: AutoGroupService,
     ) { }
 
     private get cfg (): TabKitConfig {
@@ -218,6 +220,8 @@ export class GroupOpenerService {
 
     /** 자리표시 탭을 같은 위치·같은 그룹의 탭으로 바꾼다 */
     private replaceInPlace (placeholder: BaseTabComponent, tab: BaseTabComponent): void {
+        // 같은 탭이 실제 탭으로 바뀌는 것이라 새 탭이 아니다: 자동 그룹 배정 대상에서 뺀다
+        this.autoGroup.skip(tab)
         this.runtime.transferMembership(placeholder, tab)
         this.app.addTabRaw(tab, this.app.tabs.indexOf(placeholder) + 1)
         placeholder.destroy()

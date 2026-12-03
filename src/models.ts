@@ -41,6 +41,14 @@ export interface LastSession {
     activeIndex: number
 }
 
+/** 작업 공간: 이름 붙여 저장한 탭·그룹 전체 */
+export interface Workspace {
+    id: string
+    name: string
+    savedAt: string
+    session: LastSession
+}
+
 /** 터미널 툴바 이름 규칙 (프로필별) */
 export interface ToolbarProfileName {
     profileId: string
@@ -55,6 +63,46 @@ export interface ToolbarConfig {
     format: string
     /** 프로필별 이름 형식 (기본 형식보다 우선) */
     profileNames: ToolbarProfileName[]
+    /** 우클릭 → 복사할 때의 형식 (변수 사용) */
+    copyFormat: string
+    /** 프로필별 복사 형식 (기본 형식보다 우선). name 칸에 형식을 담는다 */
+    copyProfileFormats: ToolbarProfileName[]
+    /** 서버 정보 표시 */
+    info: ServerInfoConfig
+}
+
+/** 툴바 서버 정보 항목: SSH 서버에서 command를 돌려 결과를 label과 함께 보인다 */
+export interface ServerInfoItem {
+    enabled: boolean
+    label: string
+    command: string
+    /** 이 프로필에서만 (빈 글자면 모든 SSH 연결) */
+    profileId: string
+}
+
+export interface ServerInfoConfig {
+    enabled: boolean
+    /** 갱신 주기 (초) */
+    interval: number
+    /** 명령 하나의 시간 제한 (초) */
+    timeout: number
+    items: ServerInfoItem[]
+}
+
+/** 자동 그룹 배정 규칙이 볼 값 */
+export type AutoGroupField = 'host' | 'userHost' | 'profile' | 'profileGroup' | 'title'
+
+/** 자동 그룹 배정 규칙: field 값이 pattern(정규식, 대소문자 무시)에 맞으면 group 이름의 그룹에 넣는다 */
+export interface AutoGroupRule {
+    enabled: boolean
+    field: AutoGroupField
+    pattern: string
+    group: string
+}
+
+export interface AutoGroupConfig {
+    enabled: boolean
+    rules: AutoGroupRule[]
 }
 
 export interface TabKitConfig {
@@ -71,4 +119,8 @@ export interface TabKitConfig {
     dragGroupByHead: boolean
     /** 터미널 툴바 */
     toolbar: ToolbarConfig
+    /** 자동 그룹 배정 */
+    autoGroup: AutoGroupConfig
+    /** 작업 공간 */
+    workspaces: Workspace[]
 }
