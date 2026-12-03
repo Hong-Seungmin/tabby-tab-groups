@@ -164,6 +164,10 @@ export class ServerInfoService {
     // ------------------------------------------------------------------ 주기 작업
 
     private tick (): void {
+        // 탭을 바꾸면 mouseleave 없이 툴바가 가려지므로 툴팁을 닫는다
+        if (this.tipFor && !this.tipFor.offsetParent) {
+            this.hideTip(this.tipFor)
+        }
         const all = this.app.tabs.flatMap(t => this.panesOf(t)).filter(p => this.isSsh(p))
         for (const p of all) {
             this.trackLife(p)
@@ -393,6 +397,9 @@ export class ServerInfoService {
         if (!box) {
             box = document.createElement('span')
             box.className = 'tk-info'
+            const el = box
+            el.addEventListener('mouseenter', () => this.showTip(el))
+            el.addEventListener('mouseleave', () => this.hideTip(el))
         }
         // 이름(우리 것과 원래 것) 바로 뒤에 둔다
         const names = Array.from(content.children).filter(e => e.tagName === 'STRONG')
@@ -400,26 +407,85 @@ export class ServerInfoService {
         if (after && after.nextElementSibling !== box) {
             after.after(box)
         }
-        const key = JSON.stringify(chips.list)
-        if (box.dataset.key !== key) {
-            box.dataset.key = key
-            box.textContent = ''
-            for (const c of chips.list) {
-                const chip = document.createElement('span')
-                chip.className = 'tk-chip' + (c.cls ? ' ' + c.cls : '')
-                if (c.label) {
-                    const b = document.createElement('b')
-                    b.textContent = c.label
-                    chip.append(b, document.createTextNode(' '))
-                }
-                chip.append(document.createTextNode(shorten(c.value)))
-                box.append(chip)
-            }
+        // 칩 요소는 그대로 두고 글자·색만 바꾼다. 요소를 새로 만들면 마우스 아래 요소가 바뀌어 툴팁·호버가 끊긴다
+        while (box.children.length > chips.list.length) {
+            box.lastElementChild!.remove()
         }
-        box.title = chips.tooltip
+        chips.list.forEach((c, n) => {
+            let chip = box!.children[n] as HTMLElement | undefined
+            if (!chip) {
+                chip = document.createElement('span')
+                const b = document.createElement('b')
+                chip.append(b, document.createElement('span'))
+                box!.append(chip)
+            }
+            const cls = 'tk-chip' + (c.cls ? ' ' + c.cls : '')
+            if (chip.className !== cls) {
+                chip.className = cls
+            }
+            const [b, v] = [chip.children[0] as HTMLElement, chip.children[1] as HTMLElement]
+            const label = c.label ? c.label + ' ' : ''
+            if (b.textContent !== label) {
+                b.textContent = label
+            }
+            const value = shorten(c.value)
+            if (v.textContent !== value) {
+                v.textContent = value
+            }
+        })
+        // 툴팁은 브라우저 title 대신 직접 띄운다 (title은 값이 바뀔 때마다 닫혔다 다시 열린다)
+        this.tips.set(box, chips.tooltip)
+        if (this.tipFor === box) {
+            this.updateTip()
+        }
         content.classList.add('tk-has-info')
         // 폭을 넘으면 끝을 흐리게 해서 잘렸다는 것을 보인다
         box.classList.toggle('tk-overflow', box.scrollWidth > box.clientWidth + 1)
+    }
+
+    // ------------------------------------------------------------------ 툴팁
+
+    private tips = new WeakMap<HTMLElement, string>()
+    private tipFor: HTMLElement | null = null
+    private tipEl: HTMLElement | null = null
+
+    private showTip (box: HTMLElement): void {
+        this.tipFor = box
+        if (!this.tipEl) {
+            this.tipEl = document.createElement('div')
+            this.tipEl.className = 'tk-info-tip'
+            document.body.append(this.tipEl)
+        }
+        this.updateTip()
+    }
+
+    private hideTip (box: HTMLElement): void {
+        if (this.tipFor === box) {
+            this.tipFor = null
+            this.tipEl?.remove()
+            this.tipEl = null
+        }
+    }
+
+    /** 열린 툴팁의 내용과 위치를 맞춘다. 닫지 않고 글자만 바꾸므로 깜빡이지 않는다 */
+    private updateTip (): void {
+        const box = this.tipFor
+        const tip = this.tipEl
+        if (!box || !tip) {
+            return
+        }
+        if (!box.isConnected) {
+            this.hideTip(box)
+            return
+        }
+        const text = this.tips.get(box) ?? ''
+        if (tip.textContent !== text) {
+            tip.textContent = text
+        }
+        const r = box.getBoundingClientRect()
+        const left = Math.max(4, Math.min(r.left, window.innerWidth - tip.offsetWidth - 4))
+        tip.style.left = `${left}px`
+        tip.style.top = `${r.bottom + 6}px`
     }
 
     private chipsFor (pane: any): { list: { label: string, value: string, cls: string }[], tooltip: string } {
