@@ -19,6 +19,7 @@ import { TabBarDecorator } from './tabBarDecorator.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 import { AutoGroupService } from './autoGroup.service'
+import { I18nService } from './i18n.service'
 import { WorkspaceService } from './workspace.service'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { ToolbarNameService } from './toolbarName.service'
@@ -56,6 +57,7 @@ export class TabKitService {
         public connections: ConnectionWatchService,
         public autoGroup: AutoGroupService,
         public workspaces: WorkspaceService,
+        public i18n: I18nService,
     ) { }
 
     init (): void {
@@ -75,6 +77,12 @@ export class TabKitService {
         this.connections.install()
         this.autoGroup.install()
         this.sessionRestore.init(migrated)
+        // Tabby 언어를 바꾸면 탭바 이름표·툴바 이름을 새 언어로 다시 그린다
+        this.i18n.changed$.subscribe(lang => {
+            this.logger.log('language-changed', lang)
+            this.decorator.queue()
+            this.toolbarName.queue()
+        })
         this.hotkeys.hotkey$.subscribe(id => this.onHotkey(id))
         this.app.tabOpened$.subscribe(tab => {
             tab.focused$.subscribe(() => this.logger.log('tab-focused', tab.customTitle || tab.title))

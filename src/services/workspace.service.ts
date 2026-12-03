@@ -5,6 +5,7 @@ import { TabKitConfig, Workspace } from '../models'
 import { uid } from '../util'
 import { TabKitLogService } from './log.service'
 import { SessionRestoreService } from './sessionRestore.service'
+import { t } from '../i18n'
 
 /**
  * 작업 공간: 열린 탭과 그룹 전체를 이름 붙여 저장해 두고 다시 여는 기능.
@@ -38,24 +39,24 @@ export class WorkspaceService {
 
     describe (w: Workspace): string {
         const groups = [...new Set(w.session.groups.map(g => g.name))]
-        return `${w.session.tabs.length}개 탭${groups.length ? ' · 그룹 ' + groups.join(', ') : ''}`
+        return t('common.tabs', { count: w.session.tabs.length }) + (groups.length ? ' · ' + t('common.groupsList', { names: groups.join(', ') }) : '')
     }
 
     /** 지금 상태를 이름을 물어 저장한다. 같은 이름이 있으면 덮어쓸지 묻는다 */
     async saveWithPrompt (suggested = ''): Promise<Workspace | null> {
         if (!this.app.tabs.length) {
-            this.notifications.info('TabKit: 저장할 탭이 없습니다.')
+            this.notifications.info(t('workspace.nothingToSave'))
             return null
         }
-        const name = await this.prompt('작업 공간 이름', suggested)
+        const name = await this.prompt(t('workspace.namePrompt'), suggested)
         if (!name) {
             return null
         }
         const same = this.list.find(w => w.name === name)
         if (same) {
-            const choice = await this.selector.show<string>(`"${name}" 작업 공간이 이미 있습니다`, [
-                { name: '덮어쓰기', description: '지금 탭과 그룹으로 바꿉니다', result: 'overwrite', weight: 0 },
-                { name: '취소', result: 'cancel', weight: 1 },
+            const choice = await this.selector.show<string>(t('workspace.exists', { name }), [
+                { name: t('common.overwrite'), description: t('workspace.overwriteDesc'), result: 'overwrite', weight: 0 },
+                { name: t('common.cancel'), result: 'cancel', weight: 1 },
             ]).catch(() => null)
             if (choice !== 'overwrite') {
                 return null
@@ -66,7 +67,7 @@ export class WorkspaceService {
         this.cfg.workspaces = [...this.list, w]
         await this.config.save()
         this.logger.log('workspace-saved', { name, tabs: w.session.tabs.length })
-        this.notifications.info(`TabKit: 작업 공간 "${name}"을(를) 저장했습니다.`)
+        this.notifications.info(t('workspace.saved', { name }))
         return w
     }
 

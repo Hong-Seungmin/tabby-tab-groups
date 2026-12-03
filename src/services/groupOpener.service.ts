@@ -12,6 +12,7 @@ import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
+import { t } from '../i18n'
 
 export interface OpenItem {
     token: any
@@ -57,7 +58,7 @@ export class GroupOpenerService {
         const already = this.findOpen(savedGroupId)
         if (already) {
             this.app.selectTab(this.runtime.groupMembers(already.instanceId)[0])
-            this.notifications.info(`TabKit: "${saved.name}" 그룹은 이미 열려 있습니다.`)
+            this.notifications.info(t('notify.groupAlreadyOpen', { name: saved.name }))
             return
         }
         await this.store.markUsed(saved.id)
@@ -210,7 +211,7 @@ export class GroupOpenerService {
     async retryUnrestorable (placeholder: UnrestorableTabComponent): Promise<void> {
         const params = await this.tabRecovery.recoverTab(this.resolveProfiles(placeholder.innerToken))
         if (!params) {
-            this.notifications.error('TabKit: 여전히 복원할 수 없습니다.')
+            this.notifications.error(t('notify.stillUnrestorable'))
             return
         }
         const tab = this.wrapIfNeeded(this.tabsService.create(params))

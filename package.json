@@ -29,7 +29,8 @@
     "watch": "webpack --mode development --watch",
     "typecheck": "tsc --noEmit -p .",
     "check:templates": "node tools/check/templates.js",
-    "check": "npm run typecheck && npm run check:templates && npm run build",
+    "check:i18n": "node tools/check/i18n.js",
+    "check": "npm run typecheck && npm run check:templates && npm run check:i18n && npm run build",
     "prepublishOnly": "npm run check"
   },
   "author": "smhong <globalsh1@gmail.com>",

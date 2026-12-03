@@ -7,6 +7,7 @@ import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { SessionRestoreService, formatTime } from './sessionRestore.service'
 import { WorkspaceService } from './workspace.service'
+import { t } from '../i18n'
 
 /**
  * 사용자 동작 (F2 그룹으로 저장, F3 그룹 열기, F5 실행 진입점).
@@ -43,11 +44,11 @@ export class GroupActionsService {
             return {
                 name: `${s.favorite ? '★ ' : ''}${s.name}`,
                 description: [
-                    `${s.tabs.length}개 탭`,
-                    open ? '열려 있음' : null,
-                    slot <= 9 ? `슬롯 ${slot}` : null,
+                    t('common.tabs', { count: s.tabs.length }),
+                    open ? t('common.open') : null,
+                    slot <= 9 ? t('menu.slot', { n: slot }) : null,
                 ].filter(Boolean).join(' · '),
-                group: '그룹 열기',
+                group: t('menu.openGroup'),
                 color: s.color,
                 weight: -10,
                 callback: () => this.open(s.id),
@@ -57,17 +58,17 @@ export class GroupActionsService {
         for (const w of this.workspaces.list) {
             options.push({
                 name: w.name,
-                description: `${this.workspaces.describe(w)} · ${formatTime(w.savedAt)} 저장`,
-                group: '작업 공간 열기',
+                description: t('menu.workspaceSaved', { desc: this.workspaces.describe(w), time: formatTime(w.savedAt) }),
+                group: t('menu.openWorkspace'),
                 weight: 5,
                 callback: () => this.workspaces.open(w.id),
             })
         }
         if (this.app.tabs.length) {
             options.push({
-                name: '지금 상태를 작업 공간으로 저장…',
-                description: `열린 탭 ${this.app.tabs.length}개와 그룹을 이름 붙여 저장합니다`,
-                group: '작업 공간 열기',
+                name: t('menu.saveWorkspace'),
+                description: t('menu.saveWorkspaceDesc', { count: this.app.tabs.length }),
+                group: t('menu.openWorkspace'),
                 weight: 6,
                 callback: () => this.workspaces.saveWithPrompt(),
             })
@@ -75,15 +76,15 @@ export class GroupActionsService {
         // 이전 세션 열기: 종료 시점 기록 (최신순). 지금 탭 뒤에 추가로 연다
         this.sessionRestore.listHistory().forEach((h, k) => {
             options.push({
-                name: `이전 세션 ${formatTime(h.savedAt)}`,
-                description: `${h.tabCount}개 탭${h.groupNames.length ? ' · 그룹 ' + h.groupNames.join(', ') : ''}`,
-                group: '이전 세션 열기',
+                name: t('menu.previousSession', { time: formatTime(h.savedAt) }),
+                description: t('common.tabs', { count: h.tabCount }) + (h.groupNames.length ? ' · ' + t('common.groupsList', { names: h.groupNames.join(', ') }) : ''),
+                group: t('menu.openPreviousSession'),
                 weight: 10 + k,
                 callback: () => this.sessionRestore.restoreFromHistory(k),
             })
         })
         if (!options.length) {
-            options.push({ name: '저장된 그룹이나 이전 세션이 없습니다', description: '탭 우클릭 → TabKit → 새 그룹 만들기', callback: () => null })
+            options.push({ name: t('menu.empty'), description: t('menu.emptyHint'), callback: () => null })
         }
         await this.selector.show('TabKit', options).catch(() => null)
     }
@@ -131,16 +132,16 @@ export class GroupActionsService {
         if (!tabs.length) {
             return null
         }
-        const name = await this.prompt('그룹 이름', suggestedName)
+        const name = await this.prompt(t('common.groupName'), suggestedName)
         if (!name) {
             return null
         }
         const same = this.store.findByName(name)
         if (same) {
-            const choice = await this.choose(`"${name}" 그룹이 이미 있습니다`, [
-                { name: '덮어쓰기', description: '기존 그룹의 탭 구성을 지금 탭으로 바꿉니다', result: 'overwrite' },
-                { name: '새 그룹으로 저장', description: `"${this.uniqueName(name)}"(으)로 저장합니다`, result: 'new' },
-                { name: '취소', result: 'cancel' },
+            const choice = await this.choose(t('dialog.groupExists', { name }), [
+                { name: t('common.overwrite'), description: t('dialog.overwriteGroupDesc'), result: 'overwrite' },
+                { name: t('dialog.saveAsNew'), description: t('dialog.saveAsNewDesc', { name: this.uniqueName(name) }), result: 'new' },
+                { name: t('common.cancel'), result: 'cancel' },
             ])
             if (!choice || choice === 'cancel') {
                 return null
@@ -160,9 +161,9 @@ export class GroupActionsService {
             return
         }
         const count = this.runtime.groupMembers(instanceId).length
-        const choice = await this.choose(`그룹 "${group.name}"의 탭 ${count}개를 모두 닫을까요?`, [
-            { name: '취소', result: 'cancel' },
-            { name: `탭 ${count}개 닫기`, description: '실행 중인 연결과 작업이 모두 종료됩니다', result: 'close' },
+        const choice = await this.choose(t('dialog.closeGroupTabs', { name: group.name, count }), [
+            { name: t('common.cancel'), result: 'cancel' },
+            { name: t('dialog.closeTabs', { count }), description: t('dialog.closeTabsDesc'), result: 'close' },
         ])
         if (choice === 'close') {
             await this.runtime.closeGroup(instanceId)
@@ -170,9 +171,9 @@ export class GroupActionsService {
     }
 
     async confirmRemove (saved: SavedGroup): Promise<boolean> {
-        const choice = await this.choose(`저장된 그룹 "${saved.name}"을(를) 삭제할까요?`, [
-            { name: '취소', result: 'cancel' },
-            { name: '삭제', description: '열려 있는 탭은 닫히지 않습니다', result: 'delete' },
+        const choice = await this.choose(t('dialog.deleteSavedGroup', { name: saved.name }), [
+            { name: t('common.cancel'), result: 'cancel' },
+            { name: t('common.delete'), description: t('dialog.openTabsStay'), result: 'delete' },
         ])
         if (choice !== 'delete') {
             return false

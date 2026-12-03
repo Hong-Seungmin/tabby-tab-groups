@@ -9,6 +9,7 @@ import { GroupStoreService } from './groupStore.service'
 import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
+import { t } from '../i18n'
 
 const LAST_SESSION_KEY = 'tabkit.lastSession'
 const LAST_SESSION_HISTORY_KEY = 'tabkit.lastSessionHistory'
@@ -185,7 +186,7 @@ export class SessionRestoreService {
         const options: { name: string, description?: string, group?: string, color?: string, weight?: number, callback: () => void }[] = []
         if (last) {
             options.push({
-                name: '마지막 세션 복원',
+                name: t('startup.restoreLast'),
                 description: this.describe(last),
                 weight: -20,
                 callback: () => this.restoreLastSession(),
@@ -194,17 +195,17 @@ export class SessionRestoreService {
         for (const s of this.store.saved) {
             options.push({
                 name: s.name,
-                description: `${s.tabs.length}개 탭`,
-                group: '그룹 열기',
+                description: t('common.tabs', { count: s.tabs.length }),
+                group: t('menu.openGroup'),
                 color: s.color,
                 callback: () => this.opener.openGroup(s.id),
             })
         }
         this.listHistory().forEach((h, k) => {
             options.push({
-                name: `이전 세션 ${formatTime(h.savedAt)}`,
-                description: `${h.tabCount}개 탭${h.groupNames.length ? ' · 그룹 ' + h.groupNames.join(', ') : ''}`,
-                group: '이전 세션',
+                name: t('menu.previousSession', { time: formatTime(h.savedAt) }),
+                description: t('common.tabs', { count: h.tabCount }) + (h.groupNames.length ? ' · ' + t('common.groupsList', { names: h.groupNames.join(', ') }) : ''),
+                group: t('startup.previousSessions'),
                 weight: 10 + k,
                 callback: () => this.restoreFromHistory(k),
             })
@@ -212,14 +213,14 @@ export class SessionRestoreService {
         for (const w of this.cfg.workspaces ?? []) {
             options.push({
                 name: w.name,
-                description: `${w.session.tabs.length}개 탭`,
-                group: '작업 공간',
+                description: t('common.tabs', { count: w.session.tabs.length }),
+                group: t('common.workspaces'),
                 weight: 5,
                 callback: () => this.openSession(w.session),
             })
         }
-        options.push({ name: '빈 상태로 시작', weight: 30, callback: () => null })
-        await this.selector.show('TabKit: 무엇을 열까요?', options).catch(() => null)
+        options.push({ name: t('startup.startEmpty'), weight: 30, callback: () => null })
+        await this.selector.show(t('startup.prompt'), options).catch(() => null)
     }
 
     async saveLastSession (reason: string): Promise<void> {
@@ -269,7 +270,7 @@ export class SessionRestoreService {
 
     private describe (session: LastSession): string {
         const names = session.groups.map(g => g.name)
-        return `${session.tabs.length}개 탭${names.length ? ' · 그룹 ' + names.join(', ') : ''}`
+        return t('common.tabs', { count: session.tabs.length }) + (names.length ? ' · ' + t('common.groupsList', { names: names.join(', ') }) : '')
     }
 
     private readHistory (): LastSession[] {
@@ -355,7 +356,7 @@ export class SessionRestoreService {
         }
         const tabs = session.tabs.filter(t => !t.group || !skipped.has(t.group))
         if (skippedNames.length) {
-            this.notifications.info(`TabKit: 이미 열려 있는 그룹은 다시 열지 않았습니다 (${skippedNames.join(', ')})`)
+            this.notifications.info(t('notify.skippedOpenGroups', { names: skippedNames.join(', ') }))
             this.logger.log('session-groups-skipped', skippedNames)
         }
         if (!tabs.length) {

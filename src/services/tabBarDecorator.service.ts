@@ -5,6 +5,7 @@ import { OpenGroup } from '../models'
 import { GROUP_STYLE } from '../style'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { GroupRuntimeService } from './groupRuntime.service'
+import { t } from '../i18n'
 
 /** Tabby 탭바 DOM 선택자. Tabby 버전이 바뀌면 이 두 곳만 점검한다 */
 const TABS_CONTAINER = 'app-root .tabs'
@@ -306,8 +307,8 @@ export class TabBarDecorator {
         }
         setStyleVar(label, '--tg-color', group.color)
         setClass(label, 'tk-collapsed', !!group.collapsed)
-        const deadTip = dead ? ` (끊긴 연결 ${dead}개: 우클릭 → 다시 연결)` : ''
-        const tip = `${group.name}${deadTip} — 클릭: ${group.collapsed ? '펼치기' : '접기'}, 끌기: 그룹 이동, 우클릭: 메뉴`
+        const deadTip = dead ? ` (${t('label.deadTip', { count: dead })})` : ''
+        const tip = t('label.tip', { name: group.name, dead: deadTip, action: group.collapsed ? t('label.expand') : t('label.collapse') })
         if (label.title !== tip) {
             label.title = tip
         }

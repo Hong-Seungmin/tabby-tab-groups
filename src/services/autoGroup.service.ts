@@ -5,16 +5,17 @@ import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
 import { TabKitLogService } from './log.service'
 import { TabOrderService } from './tabOrder.service'
+import { I18nKey } from '../i18n'
 
 /** 새 탭이 열린 뒤 제목·프로필이 자리 잡기를 기다리는 시간 */
 const SETTLE_MS = 400
 
-export const AUTO_GROUP_FIELDS: { value: AutoGroupField, label: string }[] = [
-    { value: 'host', label: '호스트' },
-    { value: 'userHost', label: '사용자@호스트' },
-    { value: 'profile', label: '프로필 이름' },
-    { value: 'profileGroup', label: '프로필 그룹' },
-    { value: 'title', label: '탭 이름' },
+export const AUTO_GROUP_FIELDS: { value: AutoGroupField, label: I18nKey }[] = [
+    { value: 'host', label: 'field.host' },
+    { value: 'userHost', label: 'field.userHost' },
+    { value: 'profile', label: 'field.profile' },
+    { value: 'profileGroup', label: 'field.profileGroup' },
+    { value: 'title', label: 'field.title' },
 ]
 
 /**

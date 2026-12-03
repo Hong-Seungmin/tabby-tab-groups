@@ -4,33 +4,34 @@ import { AppService, BaseTabComponent, ConfigService, NotificationsService, Plat
 import { ToolbarConfig } from '../models'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { TabKitLogService } from './log.service'
+import { I18nKey, t } from '../i18n'
 
 /** 이름 형식에 쓸 수 있는 변수 */
-export const TOOLBAR_VARIABLES: { key: string, label: string }[] = [
-    { key: 'name', label: '프로필 이름' },
-    { key: 'title', label: '탭 이름' },
-    { key: 'group', label: '그룹 이름' },
-    { key: 'user', label: '사용자' },
-    { key: 'host', label: '호스트' },
-    { key: 'port', label: '포트' },
+export const TOOLBAR_VARIABLES: { key: string, label: I18nKey }[] = [
+    { key: 'name', label: 'var.name' },
+    { key: 'title', label: 'var.title' },
+    { key: 'group', label: 'var.group' },
+    { key: 'user', label: 'var.user' },
+    { key: 'host', label: 'var.host' },
+    { key: 'port', label: 'var.port' },
 ]
 
 /** 기본 이름 형식 미리 정해 둔 것 (빈 글자 = Tabby 원래 이름) */
-export const TOOLBAR_PRESETS: { value: string, label: string }[] = [
-    { value: '', label: 'Tabby 원래 이름' },
-    { value: '{name}', label: '프로필 이름' },
-    { value: '{title}', label: '탭 이름' },
-    { value: '{name} ({user}@{host})', label: '프로필 이름 (사용자@호스트)' },
-    { value: '{title} - {host}', label: '탭 이름 - 호스트' },
+export const TOOLBAR_PRESETS: { value: string, label: I18nKey }[] = [
+    { value: '', label: 'preset.original' },
+    { value: '{name}', label: 'preset.name' },
+    { value: '{title}', label: 'preset.title' },
+    { value: '{name} ({user}@{host})', label: 'preset.nameUserHost' },
+    { value: '{title} - {host}', label: 'preset.titleHost' },
 ]
 
 /** 우클릭 → 복사 형식 미리 정해 둔 것 */
-export const COPY_PRESETS: { value: string, label: string }[] = [
-    { value: '{host}', label: '호스트 (10.0.0.1)' },
-    { value: '{user}@{host}', label: '사용자@호스트' },
-    { value: '{host}:{port}', label: '호스트:포트' },
-    { value: '{user}@{host}:{port}', label: '사용자@호스트:포트' },
-    { value: 'ssh {user}@{host} -p {port}', label: 'SSH 접속 명령' },
+export const COPY_PRESETS: { value: string, label: I18nKey }[] = [
+    { value: '{host}', label: 'copy.host' },
+    { value: '{user}@{host}', label: 'copy.userHost' },
+    { value: '{host}:{port}', label: 'copy.hostPort' },
+    { value: '{user}@{host}:{port}', label: 'copy.userHostPort' },
+    { value: 'ssh {user}@{host} -p {port}', label: 'copy.sshCommand' },
 ]
 
 /**
@@ -184,7 +185,7 @@ export class ToolbarNameService {
         }
         this.platform.setClipboard({ text })
         this.logger.log('toolbar-copied', text)
-        this.zone.run(() => this.notifications.info(`복사했습니다: ${text}`))
+        this.zone.run(() => this.notifications.info(t('toolbar.copied', { text })))
     }
 
     /** 우클릭으로 정한 이름을 바꾼다. 빈 글자면 지운다(자동 이름으로 돌아감) */
@@ -273,7 +274,7 @@ export class ToolbarNameService {
         if (own.textContent !== name) {
             own.textContent = name
         }
-        const tip = `원래 이름: ${original.textContent?.trim() ?? ''}`
+        const tip = t('toolbar.originalName', { name: original.textContent?.trim() ?? '' })
         if (own.title !== tip) {
             own.title = tip
         }
@@ -303,8 +304,8 @@ export class ToolbarNameService {
         const items: any[] = []
         if (this.cfg.enabled) {
             items.push(
-                { label: '이름 바꾸기', click: () => this.zone.runOutsideAngular(() => setTimeout(() => this.startEdit(terminal, top))) },
-                { label: '이름 되돌리기', enabled: manual, click: () => this.setManualName(terminal, top, '') },
+                { label: t('toolbar.rename'), click: () => this.zone.runOutsideAngular(() => setTimeout(() => this.startEdit(terminal, top))) },
+                { label: t('toolbar.resetName'), enabled: manual, click: () => this.setManualName(terminal, top, '') },
             )
         }
         const copyText = this.copyTextFor(terminal, top)
@@ -312,7 +313,7 @@ export class ToolbarNameService {
             if (items.length) {
                 items.push({ type: 'separator' })
             }
-            items.push({ label: `복사: ${copyText.length > 60 ? copyText.slice(0, 57) + '…' : copyText}`, click: () => this.copy(terminal, top) })
+            items.push({ label: t('toolbar.copy', { text: copyText.length > 60 ? copyText.slice(0, 57) + '…' : copyText }), click: () => this.copy(terminal, top) })
         }
         if (items.length) {
             this.platform.popupContextMenu(items, event)
@@ -333,8 +334,8 @@ export class ToolbarNameService {
         input.className = INPUT_CLASS
         input.spellcheck = false
         input.value = terminal[MANUAL_NAME_KEY] ?? shown.textContent?.trim() ?? ''
-        input.placeholder = '비우면 자동 이름'
-        input.title = `원래 이름: ${original.textContent?.trim() ?? ''} · Enter 적용 · Esc 취소 · 비우면 자동 이름으로`
+        input.placeholder = t('toolbar.emptyForAuto')
+        input.title = t('toolbar.editHint', { name: original.textContent?.trim() ?? '' })
         const state: EditState = { terminal, input, hidden: shown, done: false }
         this.editing = state
         toolbar.insertBefore(input, shown)
