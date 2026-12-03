@@ -143,6 +143,13 @@ terminal-toolbar .tk-info .tk-chip b {
 terminal-toolbar .tk-info .tk-chip.tk-err {
     color: #e0605a;
 }
+terminal-toolbar .tk-info .tk-chip.tk-state {
+    background: rgba(224, 96, 90, .18);
+    font-weight: bold;
+}
+terminal-toolbar .tk-info .tk-chip.tk-stale {
+    opacity: .45;
+}
 /* 툴바 이름 바로 바꾸기 입력칸 */
 terminal-toolbar input.tk-toolbar-input {
     font: inherit;

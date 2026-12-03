@@ -16,7 +16,7 @@ module.exports = [
   { eval: "const s=window.__tabkit; for (const t of [...s.app.tabs]) t.destroy(); s.cfg.saved=[]; s.config.store.tabkit.toolbar.info.enabled=false; await s.config.save(); await s.zone.run(() => s.transfer.importText(JSON.stringify({groups:[{name:'G', tabs:[{profile:'poc-auto1', title:'web1'}]}]}))); await s.zone.run(() => s.actions.open(s.cfg.saved[0].id)); document.body.click(); await new Promise(r=>setTimeout(r,3500)); const t=s.app.tabs[0].getAllTabs()[0]; t.showToolbar?.(); if (typeof t.pinToolbar === 'boolean') t.pinToolbar = true; return { open: t.session?.open, hasClient: typeof t.session?.ssh?.ssh?.openSessionChannel }" },
   screen,
   { eval: "return 'CHECK 1: enable with 7 items (one for another profile) -> chips after the name, single line'" },
-  { eval: `const s=window.__tabkit; Object.assign(s.config.store.tabkit.toolbar.info, { enabled: true, interval: 5, timeout: 2, items: ${JSON.stringify(items)} }); await s.config.save(); await new Promise(r=>setTimeout(r,6000)); return 1` },
+  { eval: `const s=window.__tabkit; Object.assign(s.config.store.tabkit.toolbar.info, { enabled: true, interval: 5, timeout: 2, showUptime: false, items: ${JSON.stringify(items)} }); await s.config.save(); await new Promise(r=>setTimeout(r,6000)); return 1` },
   info,
   { eval: "return 'CHECK 1b: narrow toolbar (600px) -> still one line, clipped with fade, name shrinks with ellipsis'" },
   { eval: "const s=window.__tabkit; const t=s.app.tabs[0].getAllTabs()[0]; t.element.nativeElement.querySelector('terminal-toolbar > .content').style.maxWidth='600px'; await new Promise(r=>setTimeout(r,1500)); return 1" },
