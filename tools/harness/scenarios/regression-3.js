@@ -2,7 +2,7 @@
 // 사전 조건: tools/ssh-server 실행 중, 테스트용 Tabby가 별도 데스크톱에서 실행 중
 const c = require('../common')
 const st = { eval: "const s=window.__tabkit; return s.app.tabs.map(t => (t===s.app.activeTab?'*':'') + (t.customTitle||t.title).slice(-12) + '[' + t.constructor.name.replace('Component','') + ']<' + (s.groupOf(t)?.name ?? '-') + '>')" }
-const saved = { eval: "const s=window.__tabkit; return s.cfg.saved.map(g => g.name + (g.favorite ? '★' : '') + ':' + g.tabs.length + ':' + (g.openMode||'append'))" }
+const saved = { eval: "const s=window.__tabkit; return s.cfg.saved.map(g => g.name + (g.favorite ? '★' : '') + ':' + g.tabs.length)" }
 const text = sel => ({ eval: `return (document.querySelector(${JSON.stringify(sel)})?.innerText || '').replace(/\\s+/g, ' ').slice(0, 600)` })
 const setInput = (sel, idx, value) => ({ eval: `const el=document.querySelectorAll(${JSON.stringify(sel)})[${idx}]; el.value=${JSON.stringify(value)}; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,500)); return el.value` })
 module.exports = [

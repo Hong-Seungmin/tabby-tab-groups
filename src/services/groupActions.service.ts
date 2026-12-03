@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { AppService, BaseTabComponent, PromptModalComponent, SelectorOption, SelectorService } from 'tabby-core'
-import { OpenMode, SaveScope, SavedGroup } from '../models'
+import { SaveScope, SavedGroup } from '../models'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -44,7 +44,6 @@ export class GroupActionsService {
                     `${s.tabs.length}개 탭`,
                     open ? '열려 있음' : null,
                     slot <= 9 ? `슬롯 ${slot}` : null,
-                    s.openMode === 'replace' ? '교체해서 열기' : null,
                 ].filter(Boolean).join(' · '),
                 group: '그룹 열기',
                 color: s.color,
@@ -68,8 +67,8 @@ export class GroupActionsService {
         await this.selector.show('TabKit', options).catch(() => null)
     }
 
-    async open (savedGroupId: string, mode?: OpenMode): Promise<void> {
-        await this.opener.openGroup(savedGroupId, mode)
+    async open (savedGroupId: string): Promise<void> {
+        await this.opener.openGroup(savedGroupId)
     }
 
     /** 단축키 슬롯 n(1~9) = 저장된 그룹 목록의 n번째 */

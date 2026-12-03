@@ -4,7 +4,7 @@ import {
 } from 'tabby-core'
 import { StandbyTabComponent } from '../components/standbyTab.component'
 import { UnrestorableTabComponent } from '../components/unrestorableTab.component'
-import { ConnectMode, OpenGroup, OpenMode, TabKitConfig } from '../models'
+import { ConnectMode, OpenGroup, TabKitConfig } from '../models'
 import { needsStandby } from '../util'
 import { ContributorsService } from './contributors.service'
 import { GroupRuntimeService } from './groupRuntime.service'
@@ -44,23 +44,18 @@ export class GroupOpenerService {
     }
 
     /**
-     * 저장된 그룹을 연다.
-     * - mode를 주지 않으면 저장된 그룹의 열기 방식(기본 append)을 쓴다.
-     * - 이미 열려 있으면 새로 열지 않고 그 그룹의 첫 탭으로 이동한다 (같은 SSH 탭이 중복으로 생기지 않도록).
+     * 저장된 그룹을 지금 탭 뒤에 연다.
+     * 같은 그룹은 동시에 하나만 연다: 이미 열려 있으면 새로 열지 않고 그 그룹의 첫 탭으로 이동한다.
      */
-    async openGroup (savedGroupId: string, mode?: OpenMode, options?: { allowDuplicate?: boolean }): Promise<void> {
+    async openGroup (savedGroupId: string): Promise<void> {
         const saved = this.store.find(savedGroupId)
         if (!saved) {
             return
         }
         const already = this.findOpen(savedGroupId)
-        if (already && !options?.allowDuplicate) {
+        if (already) {
             this.app.selectTab(this.runtime.groupMembers(already.instanceId)[0])
             this.notifications.info(`TabKit: "${saved.name}" 그룹은 이미 열려 있습니다.`)
-            return
-        }
-        mode = mode ?? saved.openMode ?? 'append'
-        if (mode === 'replace' && !await this.app.closeAllTabs()) {
             return
         }
         await this.store.markUsed(saved.id)

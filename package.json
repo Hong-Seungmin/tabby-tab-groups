@@ -1,6 +1,6 @@
 {
   "name": "tabby-tabkit",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "TabKit for Tabby: tab management toolkit - tab groups (save, open, collapse, drag), session restore exactly as you left it, standby tabs that connect only when activated",
   "keywords": [
     "tabby-plugin",

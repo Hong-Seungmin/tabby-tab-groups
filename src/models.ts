@@ -1,5 +1,4 @@
 export type ConnectMode = 'on-activate' | 'immediate'
-export type OpenMode = 'append' | 'replace'
 export type SaveScope = 'all' | 'current-tab' | 'current-group'
 export type StartupAction = 'restore' | 'open-groups' | 'ask' | 'none'
 
@@ -17,8 +16,6 @@ export interface SavedGroup {
     color: string
     tabs: GroupTab[]
     activeIndex: number
-    /** 열기 방식. 없으면 append */
-    openMode?: OpenMode
     favorite?: boolean
     createdAt?: string
     updatedAt: string

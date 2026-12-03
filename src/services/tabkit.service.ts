@@ -99,7 +99,7 @@ export class TabKitService {
     groupOf (tab: any): any { return this.runtime.groupOf(tab) }
     groupMembers (id: string): any[] { return this.runtime.groupMembers(id) }
     saveTabsAsGroup (name: string, tabs: any[]): Promise<any> { return this.store.saveTabsAsGroup(name, tabs) }
-    openGroup (id: string, mode?: 'append' | 'replace'): Promise<void> { return this.opener.openGroup(id, mode) }
+    openGroup (id: string): Promise<void> { return this.opener.openGroup(id) }
     captureTab (tab: any): Promise<any> { return this.snapshot.captureTab(tab) }
     removeFromGroup (tab: any): void { this.runtime.removeFromGroup(tab) }
 }
