@@ -3,6 +3,7 @@ import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { ServerInfoConfig, ServerInfoItem } from '../models'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { TabKitLogService } from './log.service'
+import { intlLocale, t } from '../i18n'
 
 /** 툴바 칩 하나에 보일 최대 글자 수 (전체 값은 툴팁) */
 const CHIP_MAX = 40
@@ -17,13 +18,15 @@ const RETRY_MS = 15_000
 /** 응답 멈춤 판정에 더하는 여유 */
 const STALL_GRACE_MS = 15_000
 
-/** 예시 항목 (리눅스 기준) */
-export const SERVER_INFO_EXAMPLES: ServerInfoItem[] = [
-    { enabled: true, label: '부하', command: "cut -d' ' -f1-3 /proc/loadavg", profileId: '' },
-    { enabled: true, label: '메모리', command: "free -m | awk '/^Mem:/{printf \"%d/%dM\", $3, $2}'", profileId: '' },
-    { enabled: true, label: '디스크', command: "df -h / | awk 'NR==2{print $5}'", profileId: '' },
-    { enabled: true, label: '가동', command: 'uptime -p', profileId: '' },
-]
+/** 예시 항목 (리눅스 기준). 이름은 넣는 시점의 언어로 정해진다 */
+export function serverInfoExamples (): ServerInfoItem[] {
+    return [
+        { enabled: true, label: t('info.ex.load'), command: "cut -d' ' -f1-3 /proc/loadavg", profileId: '' },
+        { enabled: true, label: t('info.ex.memory'), command: "free -m | awk '/^Mem:/{printf \"%d/%dM\", $3, $2}'", profileId: '' },
+        { enabled: true, label: t('info.ex.disk'), command: "df -h / | awk 'NR==2{print $5}'", profileId: '' },
+        { enabled: true, label: t('info.ex.uptime'), command: 'uptime -p', profileId: '' },
+    ]
+}
 
 interface ItemResult {
     value: string
@@ -251,7 +254,7 @@ export class ServerInfoService {
                 this.logger.log('server-info-stalled', key)
             }
             e.status = 'stalled'
-            e.message = '서버 응답 없음'
+            e.message = t('info.noResponseMsg')
             this.close(e, 'stalled', true)
             e.retryAt = now + RETRY_MS
         }
@@ -312,7 +315,7 @@ export class ServerInfoService {
             }))
             const run = channel.requestExec ?? channel.exec
             if (typeof run !== 'function') {
-                throw new Error('이 SSH 연결은 명령 실행을 지원하지 않습니다')
+                throw new Error(t('info.execUnsupported'))
             }
             await run.call(channel, wrap(buildLoop(e.itemIdx.map(i => this.cfg.items[i]), e.itemIdx, this.interval, this.timeout)))
             this.logger.log('server-info-channel-open', { key: e.key, items: e.itemIdx.length })
@@ -501,15 +504,15 @@ export class ServerInfoService {
         // 연결 상태와 유지 시간
         if (down) {
             const since = life.closedAt ?? now
-            list.push({ label: '', value: `연결 끊김 · ${duration(now - since)} 전`, cls: 'tk-err tk-state' })
-            tip.push(`연결 끊김: ${clock(since)}${life.openedAt ? ` (유지 ${duration(since - life.openedAt)})` : ''}`)
+            list.push({ label: '', value: t('info.disconnectedChip', { ago: duration(now - since) }), cls: 'tk-err tk-state' })
+            tip.push(t('info.disconnectedTip', { time: clock(since) }) + (life.openedAt ? ` (${t('info.keptFor', { d: duration(since - life.openedAt) })})` : ''))
         } else if (stalled) {
-            list.push({ label: '', value: `응답 없음 · ${duration(now - (e!.lastData || e!.startedAt))}`, cls: 'tk-err tk-state' })
-            tip.push('서버가 정보 요청에 응답하지 않습니다. 연결이 실제로는 끊겼을 수 있습니다.')
+            list.push({ label: '', value: t('info.noResponseChip', { d: duration(now - (e!.lastData || e!.startedAt)) }), cls: 'tk-err tk-state' })
+            tip.push(t('info.noResponseTip'))
         }
         if (!down && this.cfg.showUptime !== false && life.openedAt) {
-            list.push({ label: '연결', value: duration(now - life.openedAt), cls: 'tk-uptime' })
-            tip.push(`연결 유지: ${duration(now - life.openedAt)} (${clock(life.openedAt)}부터)`)
+            list.push({ label: t('info.uptimeLabel'), value: duration(now - life.openedAt), cls: 'tk-uptime' })
+            tip.push(t('info.uptimeTip', { d: duration(now - life.openedAt), time: clock(life.openedAt) }))
         }
 
         // 항목 결과 (끊겼거나 응답이 없으면 마지막 값을 흐리게)
@@ -518,16 +521,16 @@ export class ServerInfoService {
         for (const i of idx) {
             const item = this.cfg.items[i]
             const r = e?.results.get(i)
-            const value = r ? r.value : (e?.status === 'error' ? '오류' : '…')
+            const value = r ? r.value : (e?.status === 'error' ? t('info.error') : '…')
             list.push({ label: item.label, value, cls: [r?.error || (!r && e?.status === 'error') ? 'tk-err' : '', stale ? 'tk-stale' : ''].filter(Boolean).join(' ') })
             tip.push(`${item.label}: ${r ? r.value : value}`)
         }
         if (e && idx.length) {
             if (e.status === 'error') {
-                tip.push(`서버 정보 오류: ${e.message}`)
+                tip.push(t('info.errorTip', { msg: e.message }))
             }
             const sharing = this.app.tabs.flatMap(t => this.panesOf(t)).filter(p => this.keyOf(p) === key && p.session?.open).length
-            tip.push(`${e.lastUpdate ? `갱신: ${clock(e.lastUpdate)} · ` : ''}${key} 서버 정보 채널 1개${sharing > 1 ? `를 터미널 ${sharing}개가 함께 씀` : ''}${e.channel ? '' : ' (쉬는 중)'}`)
+            tip.push((e.lastUpdate ? t('info.updated', { time: clock(e.lastUpdate) }) + ' · ' : '') + (sharing > 1 ? t('info.channelShared', { key: key!, count: sharing }) : t('info.channel', { key: key! })) + (e.channel ? '' : ' ' + t('info.idle')))
         }
         return { list, tooltip: tip.join('\n') }
     }
@@ -542,21 +545,21 @@ function shorten (value: string): string {
 function duration (ms: number): string {
     const s = Math.max(0, Math.floor(ms / 1000))
     if (s < 60) {
-        return `${s}초`
+        return t('time.seconds', { n: s })
     }
     const m = Math.floor(s / 60)
     if (m < 60) {
-        return `${m}분`
+        return t('time.minutes', { n: m })
     }
     const h = Math.floor(m / 60)
     if (h < 24) {
-        return `${h}시간 ${m % 60}분`
+        return t('time.hoursMinutes', { h, m: m % 60 })
     }
-    return `${Math.floor(h / 24)}일 ${h % 24}시간`
+    return t('time.daysHours', { d: Math.floor(h / 24), h: h % 24 })
 }
 
-function clock (t: number): string {
-    return new Date(t).toLocaleTimeString()
+function clock (time: number): string {
+    return new Date(time).toLocaleTimeString(intlLocale())
 }
 
 /**
@@ -595,17 +598,17 @@ function parseBlock (out: string, idx: number[], results: Map<number, ItemResult
         const start = out.indexOf(`__TK_ITEM_${i}__`)
         const end = out.indexOf(`__TK_CODE_${i}__`)
         if (start < 0 || end < 0) {
-            results.set(i, { value: '결과 없음', error: true })
+            results.set(i, { value: t('info.noResult'), error: true })
             continue
         }
         const value = out.slice(start + `__TK_ITEM_${i}__`.length, end).trim()
         const code = parseInt(out.slice(end + `__TK_CODE_${i}__`.length), 10) || 0
         if (code === 124) {
-            results.set(i, { value: '시간 초과', error: true })
+            results.set(i, { value: t('info.timedOut'), error: true })
             continue
         }
         // 실패해도 출력이 있으면 보여 준다 (예: grep이 못 찾음). 출력이 없으면 종료 코드를 보인다
-        results.set(i, { value: value || (code ? `실패 (${code})` : '-'), error: code !== 0 })
+        results.set(i, { value: value || (code ? t('info.failed', { code }) : '-'), error: code !== 0 })
     }
 }
 

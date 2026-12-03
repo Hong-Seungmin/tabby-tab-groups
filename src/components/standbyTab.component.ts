@@ -1,5 +1,6 @@
 import { Component, Injector } from '@angular/core'
 import { BaseTabComponent } from 'tabby-core'
+import { I18nKey, t } from '../i18n'
 
 /**
  * 대기 탭: 저장된 이름·색만 보여 주고 연결하지 않는다.
@@ -10,8 +11,8 @@ import { BaseTabComponent } from 'tabby-core'
     template: `
         <div class="tg-standby">
             <div class="tg-standby-title">{{ customTitle || title }}</div>
-            <div class="tg-standby-desc">대기 탭입니다. 이 탭을 활성화하면 연결합니다.</div>
-            <button class="btn btn-primary" (click)="activate('button')">지금 연결</button>
+            <div class="tg-standby-desc">{{ t('standby.desc') }}</div>
+            <button class="btn btn-primary" (click)="activate('button')">{{ t('standby.connectNow') }}</button>
         </div>
     `,
     styles: [`
@@ -20,6 +21,7 @@ import { BaseTabComponent } from 'tabby-core'
     `],
 })
 export class StandbyTabComponent extends BaseTabComponent {
+    t = (key: I18nKey): string => t(key)
     /** 저장된 복원 토큰 (Tabby 내장 형식) */
     innerToken: any
     /** 그룹 열기가 끝나기 전에는 포커스를 받아도 실제 탭으로 바꾸지 않는다 */

@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core'
 import { HotkeyDescription, HotkeyProvider } from 'tabby-core'
+import { t } from '../i18n'
+import { I18nService } from '../services/i18n.service'
 
 export const SLOT_COUNT = 9
 export const HOTKEY_MENU = 'tabkit-menu'
@@ -14,15 +16,20 @@ export const hotkeySlot = (n: number): string => `tabkit-open-group-${n}`
  */
 @Injectable()
 export class TabKitHotkeyProvider extends HotkeyProvider {
+    /** 언어를 먼저 정해 두기 위해 받는다 (단축키 이름은 Tabby 시작 때 한 번 읽힌다) */
+    constructor (_i18n: I18nService) {
+        super()
+    }
+
     async provide (): Promise<HotkeyDescription[]> {
         return [
-            { id: HOTKEY_MENU, name: 'TabKit: 메뉴 열기' },
-            { id: HOTKEY_SAVE_ALL, name: 'TabKit: 모든 탭을 그룹으로 저장' },
-            { id: HOTKEY_SAVE_GROUP, name: 'TabKit: 현재 그룹 저장' },
-            { id: HOTKEY_TOGGLE_COLLAPSE, name: 'TabKit: 현재 그룹 접기/펼치기' },
+            { id: HOTKEY_MENU, name: t('cmd.menu') },
+            { id: HOTKEY_SAVE_ALL, name: t('cmd.saveAll') },
+            { id: HOTKEY_SAVE_GROUP, name: t('cmd.saveGroup') },
+            { id: HOTKEY_TOGGLE_COLLAPSE, name: t('hotkey.toggleCollapse') },
             ...Array.from({ length: SLOT_COUNT }, (_, i) => ({
                 id: hotkeySlot(i + 1),
-                name: `TabKit: ${i + 1}번 그룹 열기`,
+                name: t('hotkey.openSlot', { n: i + 1 }),
             })),
         ]
     }

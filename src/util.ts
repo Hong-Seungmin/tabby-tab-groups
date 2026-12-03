@@ -1,5 +1,7 @@
+import type { I18nKey } from './i18n'
 export const GROUP_COLORS = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#0090ff', '#8e4ec6', '#d6409f']
-export const GROUP_COLOR_NAMES = ['빨강', '주황', '노랑', '초록', '청록', '파랑', '보라', '분홍']
+/** 그룹 색 이름 (번역 키, GROUP_COLORS와 같은 순서) */
+export const GROUP_COLOR_KEYS: I18nKey[] = ['color.red', 'color.orange', 'color.yellow', 'color.green', 'color.teal', 'color.blue', 'color.purple', 'color.pink']
 
 /**
  * 바로 열어도 되는 탭 종류. 이 밖의 탭(SSH·Telnet·Serial, RDP 같은 다른 플러그인 탭 등)은

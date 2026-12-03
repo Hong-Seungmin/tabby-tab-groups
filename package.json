@@ -1,7 +1,7 @@
 {
   "name": "tabby-tabkit",
-  "version": "0.6.2",
-  "description": "TabKit for Tabby: tab management toolkit - tab groups (save, open, collapse, drag), session restore exactly as you left it, standby tabs that connect only when activated",
+  "version": "0.7.0",
+  "description": "Tab management for Tabby: tab groups you can save, collapse and drag, session restore and named workspaces, rule-based auto grouping, custom toolbar names and live server info for SSH tabs. 10 languages.",
   "keywords": [
     "tabby-plugin",
     "tabby",
@@ -11,7 +11,9 @@
     "session",
     "restore",
     "workspace",
-    "ssh"
+    "ssh",
+    "server-info",
+    "toolbar"
   ],
   "main": "dist/index.js",
   "typings": "dist/index.d.ts",
@@ -29,7 +31,8 @@
     "watch": "webpack --mode development --watch",
     "typecheck": "tsc --noEmit -p .",
     "check:templates": "node tools/check/templates.js",
-    "check": "npm run typecheck && npm run check:templates && npm run build",
+    "check:i18n": "node tools/check/i18n.js",
+    "check": "npm run typecheck && npm run check:templates && npm run check:i18n && npm run build",
     "prepublishOnly": "npm run check"
   },
   "author": "smhong <globalsh1@gmail.com>",

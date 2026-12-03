@@ -3,6 +3,7 @@ import { ConfigService, NotificationsService, PlatformService, ProfilesService, 
 import { ConnectMode, GroupTab, SavedGroup } from '../models'
 import { GROUP_COLORS, needsStandby, stripSecrets, tokenForProfile, uid } from '../util'
 import { GroupStoreService } from './groupStore.service'
+import { t as tr } from '../i18n'
 
 export const EXPORT_FORMAT = 'tabby-tabkit'
 export const EXPORT_VERSION = 1
@@ -60,7 +61,7 @@ export class GroupTransferService {
 
     copyToClipboard (): void {
         this.platform.setClipboard({ text: this.exportText() })
-        this.notifications.info(`TabKit: 저장된 그룹 ${this.store.saved.length}개를 클립보드에 복사했습니다.`)
+        this.notifications.info(tr('transfer.copied', { count: this.store.saved.length }))
     }
 
     async exportToFile (): Promise<void> {
@@ -93,19 +94,19 @@ export class GroupTransferService {
         try {
             data = JSON.parse(text)
         } catch {
-            result.warnings.push('JSON 형식이 아닙니다.')
+            result.warnings.push(tr('transfer.notJson'))
             return this.report(result)
         }
         const groups: ImportGroup[] = Array.isArray(data) ? data : data?.groups
         if (!Array.isArray(groups)) {
-            result.warnings.push('groups 목록이 없습니다.')
+            result.warnings.push(tr('transfer.noGroups'))
             return this.report(result)
         }
         const now = new Date().toISOString()
         const added: SavedGroup[] = []
         for (const g of groups) {
             if (!g?.name || !Array.isArray(g.tabs)) {
-                result.warnings.push('이름이나 탭 목록이 없는 항목을 건너뛰었습니다.')
+                result.warnings.push(tr('transfer.skippedInvalid'))
                 continue
             }
             const tabs: GroupTab[] = []
@@ -117,7 +118,7 @@ export class GroupTransferService {
             }
             let name = g.name
             while (this.store.findByName(name) || added.some(a => a.name === name)) {
-                name = `${name} (가져옴)`
+                name = tr('transfer.importedSuffix', { name })
             }
             added.push({
                 id: uid(),
@@ -142,13 +143,13 @@ export class GroupTransferService {
         if (!token && t?.profile) {
             const profile = (this.config.store.profiles ?? []).find((p: any) => p.id === t.profile || p.name === t.profile)
             if (!profile) {
-                result.warnings.push(`"${groupName}": 프로필 "${t.profile}"을(를) 찾지 못해 건너뛰었습니다.`)
+                result.warnings.push(tr('transfer.profileNotFound', { group: groupName, profile: t.profile }))
                 return null
             }
             token = tokenForProfile(JSON.parse(JSON.stringify(profile)))
         }
         if (!token?.type) {
-            result.warnings.push(`"${groupName}": token이나 profile이 없는 탭을 건너뛰었습니다.`)
+            result.warnings.push(tr('transfer.tabWithoutProfile', { group: groupName }))
             return null
         }
         token = stripSecrets({ ...token })
@@ -164,7 +165,7 @@ export class GroupTransferService {
 
     private report (result: ImportResult): ImportResult {
         if (result.added.length) {
-            this.notifications.info(`TabKit: ${result.added.length}개 그룹을 가져왔습니다 (${result.added.join(', ')}).`)
+            this.notifications.info(tr('transfer.imported', { count: result.added.length, names: result.added.join(', ') }))
         }
         for (const w of result.warnings) {
             this.notifications.notice(`TabKit: ${w}`)
@@ -177,12 +178,12 @@ export class GroupTransferService {
         const groups = (await this.profiles.getProfileGroups({ includeProfiles: true }))
             .filter(g => (g.profiles ?? []).length > 0)
         if (!groups.length) {
-            this.notifications.notice('TabKit: 프로필이 들어 있는 프로필 그룹이 없습니다.')
+            this.notifications.notice(tr('transfer.noProfileGroups'))
             return null
         }
-        const picked = await this.selector.show<any>('어떤 프로필 그룹으로 만들까요?', groups.map(g => ({
+        const picked = await this.selector.show<any>(tr('transfer.pickProfileGroup'), groups.map(g => ({
             name: g.name,
-            description: `프로필 ${g.profiles!.length}개`,
+            description: tr('transfer.profilesCount', { count: g.profiles!.length }),
             result: g,
         }))).catch(() => null)
         if (!picked) {
@@ -206,7 +207,7 @@ export class GroupTransferService {
             updatedAt: now,
         }
         await this.store.replaceAll([...this.store.saved, saved])
-        this.notifications.info(`TabKit: 프로필 그룹 "${picked.name}"으로 그룹 "${name}"을(를) 만들었습니다.`)
+        this.notifications.info(tr('transfer.createdFromProfileGroup', { source: picked.name, name }))
         return saved
     }
 }

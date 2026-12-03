@@ -5,7 +5,8 @@ import { GroupActionsService } from '../services/groupActions.service'
 import { GroupOpenerService } from '../services/groupOpener.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
-import { GROUP_COLOR_NAMES, GROUP_COLORS } from '../util'
+import { GROUP_COLOR_KEYS, GROUP_COLORS } from '../util'
+import { t } from '../i18n'
 
 export const PLUGIN_DISPLAY_NAME = 'TabKit'
 
@@ -40,12 +41,12 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
         // 1) 그룹 만들기·넣기·없애기는 한곳에 모은다
         const items: MenuItemOptions[] = [
             {
-                label: '새 그룹 만들기…',
+                label: t('ctx.newGroup'),
                 enabled: !group,
                 click: () => this.actions.saveTabsWithPrompt([tab]),
             },
             {
-                label: '그룹에 추가',
+                label: t('ctx.addToGroup'),
                 // 이미 그룹에 들어 있는 탭은 추가할 수 없다 (먼저 그룹에서 빼야 한다)
                 enabled: !group && openGroups.length > 0,
                 submenu: openGroups.map(g => ({
@@ -54,19 +55,19 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                 })),
             },
             {
-                label: '그룹 제거 (탭은 그대로 둠)',
+                label: t('ctx.ungroup'),
                 enabled: !!group,
                 click: () => group && this.runtime.ungroup(group.instanceId),
             },
             { type: 'separator' },
             // 저장된 그룹 열기 (즐겨찾기 → 최근 사용 → 목록 순)
             {
-                label: '저장된 그룹 열기',
+                label: t('ctx.openSaved'),
                 enabled: this.store.saved.length > 0,
                 submenu: this.actions.sortedSaved().map(s => {
                     const open = !!this.opener.findOpen(s.id)
                     return {
-                        label: `${s.favorite ? '★ ' : ''}${s.name}  (${s.tabs.length}개 탭${open ? ', 열려 있음' : ''})`,
+                        label: `${s.favorite ? '★ ' : ''}${s.name}  (${t('common.tabs', { count: s.tabs.length })}${open ? ', ' + t('common.open') : ''})`,
                         click: () => this.actions.open(s.id),
                     }
                 }),
@@ -77,9 +78,9 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
             // 2) 그룹 다루기
             items.push(
                 { type: 'separator' },
-                { label: `그룹 "${group.name}"`, enabled: false },
+                { label: t('ctx.groupHeader', { name: group.name }), enabled: false },
                 {
-                    label: '그룹 상태 저장',
+                    label: t('ctx.saveGroupState'),
                     click: async () => {
                         if (linked) {
                             await this.store.updateFromOpenGroup(group.instanceId, 'manual')
@@ -89,42 +90,42 @@ export class TabKitContextMenuProvider extends TabContextMenuItemProvider {
                     },
                 },
                 {
-                    label: group.collapsed ? '그룹 펼치기' : '그룹 접기',
+                    label: group.collapsed ? t('ctx.expand') : t('ctx.collapse'),
                     click: () => this.runtime.toggleCollapsed(group.instanceId),
                 },
                 {
-                    label: '그룹 이름 변경…',
+                    label: t('ctx.renameGroup'),
                     click: async () => {
-                        const name = await this.actions.prompt('그룹 이름', group.name)
+                        const name = await this.actions.prompt(t('common.groupName'), group.name)
                         if (name) {
                             this.runtime.rename(group.instanceId, name)
                         }
                     },
                 },
                 {
-                    label: '그룹 색',
+                    label: t('ctx.groupColor'),
                     submenu: GROUP_COLORS.map((color, i) => ({
-                        label: GROUP_COLOR_NAMES[i],
+                        label: t(GROUP_COLOR_KEYS[i]),
                         type: 'radio' as const,
                         checked: group.color === color,
                         click: () => this.runtime.recolor(group.instanceId, color),
                     })),
                 },
-                { label: '이 탭을 그룹에서 빼기', click: () => this.runtime.removeFromGroup(tab) },
+                { label: t('ctx.removeFromGroup'), click: () => this.runtime.removeFromGroup(tab) },
             )
             const dead = this.connections.disconnectedIn(group.instanceId).length
             if (dead) {
                 items.push(
                     { type: 'separator' },
-                    { label: `끊긴 연결 ${dead}개 다시 연결`, click: () => this.connections.reconnectGroup(group.instanceId) },
-                    { label: `끊긴 연결 ${dead}개 닫기`, click: () => this.connections.closeDisconnected(group.instanceId) },
+                    { label: t('ctx.reconnectDead', { count: dead }), click: () => this.connections.reconnectGroup(group.instanceId) },
+                    { label: t('ctx.closeDead', { count: dead }), click: () => this.connections.closeDisconnected(group.instanceId) },
                 )
             }
             items.push(
                 // 3) 탭을 닫는 동작은 영향이 커서 맨 아래에 따로 두고 확인을 받는다
                 { type: 'separator' },
                 {
-                    label: `그룹의 탭 ${this.runtime.groupMembers(group.instanceId).length}개 모두 닫기…`,
+                    label: t('ctx.closeAllInGroup', { count: this.runtime.groupMembers(group.instanceId).length }),
                     click: () => this.actions.confirmCloseGroup(group.instanceId),
                 },
             )
