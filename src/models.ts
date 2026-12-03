@@ -72,8 +72,6 @@ export interface TabKitConfig {
     connectOnActivate: boolean
     /** 그룹 첫 탭을 끌면 그룹 전체가 이동 */
     dragGroupByHead: boolean
-    /** Tabby(node-pty)가 로컬 셸을 닫을 때 잘못 띄우는 빈 Tabby 창을 바로 닫는다 */
-    closeStrayInstance: boolean
     /** 터미널 툴바 */
     toolbar: ToolbarConfig
 }

@@ -82,15 +82,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <span class="text-muted tk-grow">{{ h.tabCount }}개 탭 · 그룹 {{ h.groupNames.join(', ') || '없음' }}</span>
             <button class="btn btn-link btn-sm text-danger" (click)="removeHistory(k)">제거</button>
         </div>
-
-        <h5 class="mt-4">기타</h5>
-        <div class="form-line">
-            <div class="header">
-                <div class="title">잘못 뜬 빈 Tabby 창 바로 닫기</div>
-                <div class="description">Windows에서 Tabby가 로컬 셸을 닫을 때(종료할 때 등) 빈 Tabby 창이 하나 더 떴다가 몇 초 뒤 사라지는 Tabby 자체 문제가 있습니다. 켜 두면 그 창을 바로 닫고, 그 창에서는 그룹 열기·저장을 하지 않습니다</div>
-            </div>
-            <toggle [(ngModel)]="cfg.closeStrayInstance" (ngModelChange)="save()"></toggle>
-        </div>
     </div>
 
     <!-- ============================== 탭 그룹 ============================== -->
@@ -178,11 +169,12 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
     <!-- ============================== 툴바 ============================== -->
     <div *ngIf="section === 'toolbar'">
-        <div class="text-muted mb-3">SSH·Telnet·Serial 탭 위쪽 툴바(마우스를 올리면 보이는 줄)에 표시되는 이름을 바꿉니다. 터미널 내용이나 연결에는 영향이 없습니다.</div>
+        <div class="text-muted mb-1">SSH·Telnet·Serial 탭 위쪽 툴바(마우스를 올리면 보이는 줄)에 표시되는 이름을 바꿉니다. 터미널 내용이나 연결에는 영향이 없습니다.</div>
+        <div class="text-muted mb-3">툴바의 이름을 <b>우클릭 → 이름 바꾸기</b>로 그 자리에서 바로 바꿀 수도 있습니다. 이렇게 바꾼 이름이 가장 우선하고, 탭 상태가 저장되면(세션·그룹 저장) 다음 실행에도 유지됩니다. 저장하지 않으면 그 탭에서만 쓰입니다.</div>
         <div class="form-line">
             <div class="header">
                 <div class="title">툴바 이름 바꾸기</div>
-                <div class="description">끄면 Tabby 원래 이름(예: root@10.0.0.1:22)으로 돌아갑니다</div>
+                <div class="description">끄면 우클릭으로 바꾼 이름까지 모두 Tabby 원래 이름(예: root@10.0.0.1:22)으로 돌아갑니다</div>
             </div>
             <toggle [(ngModel)]="tb.enabled" (ngModelChange)="saveToolbar()"></toggle>
         </div>
