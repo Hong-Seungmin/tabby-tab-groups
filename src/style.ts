@@ -159,6 +159,13 @@ terminal-toolbar input.tk-toolbar-input {
     box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
     z-index: 2;
 }
+#tabkit-overlay .tk-label .tk-dead {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, .55);
+    color: #ffcc4d;
+    font-size: 10px;
+}
 #tabkit-overlay .tk-label .tk-arrow {
     font-size: 9px;
     opacity: .75;

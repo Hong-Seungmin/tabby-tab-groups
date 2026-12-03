@@ -15,6 +15,8 @@ export class TabKitConfigProvider extends ConfigProvider {
                 enabled: true,
                 format: '',
                 profileNames: [],
+                copyFormat: '{host}',
+                copyProfileFormats: [],
             },
         },
         hotkeys: HOTKEY_DEFAULTS,

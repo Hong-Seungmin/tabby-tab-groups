@@ -6,7 +6,7 @@ import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
-import { TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
+import { COPY_PRESETS, TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
 /**
@@ -202,6 +202,26 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <button class="btn btn-secondary btn-sm mt-1" (click)="addProfileName()" [disabled]="!tb.enabled || !toolbarProfiles().length">프로필 규칙 추가</button>
             <div class="tk-small text-muted mt-1" *ngIf="!toolbarProfiles().length">SSH·Telnet·Serial 프로필이 없습니다.</div>
         </div>
+
+        <h5 class="mt-4">우클릭 → 복사</h5>
+        <div class="text-muted tk-small mb-2">툴바의 이름을 우클릭하면 나오는 "복사"가 클립보드에 넣을 형식입니다. 위의 이름 바꾸기를 꺼도 쓸 수 있습니다. 변수는 이름과 같습니다.</div>
+        <div class="d-flex align-items-center tk-row mb-2">
+            <select class="form-control tk-preset" [ngModel]="copyPresetOf(tb.copyFormat)" (ngModelChange)="setCopyPreset($event)">
+                <option *ngFor="let p of copyPresets" [ngValue]="p.value">{{ p.label }}</option>
+                <option [ngValue]="customPreset">사용자 지정</option>
+            </select>
+            <input class="form-control tk-grow tk-mono" *ngIf="copyPresetOf(tb.copyFormat) === customPreset" [(ngModel)]="tb.copyFormat" (change)="saveToolbar()" [placeholder]="copyPlaceholder">
+        </div>
+        <div class="tk-small mb-3" *ngIf="activeCopyPreview() as cp">현재 탭 미리보기: <b class="tk-mono">{{ cp }}</b></div>
+        <div class="text-muted tk-small mb-2">프로필별 복사 형식 (기본 형식보다 우선)</div>
+        <div class="d-flex align-items-center tk-row mb-1" *ngFor="let r of tb.copyProfileFormats; let i = index">
+            <select class="form-control tk-profile" [(ngModel)]="r.profileId" (ngModelChange)="saveToolbar()">
+                <option *ngFor="let p of toolbarProfiles()" [ngValue]="p.id">{{ p.name }} ({{ p.type }})</option>
+            </select>
+            <input class="form-control tk-grow tk-mono" [(ngModel)]="r.name" (change)="saveToolbar()" [placeholder]="copyPlaceholder">
+            <button class="btn btn-link btn-sm" (click)="removeCopyRule(i)" title="삭제">✕</button>
+        </div>
+        <button class="btn btn-secondary btn-sm mt-1" (click)="addCopyRule()" [disabled]="!toolbarProfiles().length">프로필 규칙 추가</button>
     </div>
 </div>
     `,
@@ -257,6 +277,9 @@ export class TabKitSettingsComponent {
     /** 사용자 지정을 고른 뒤 아직 미리 정한 형식과 같은 값일 때도 입력칸을 보여 준다 */
     customEditing = false
     formatPlaceholder = '예: {name} - {host}'
+    copyPresets = COPY_PRESETS
+    copyCustomEditing = false
+    copyPlaceholder = '예: {user}@{host}'
     colors = GROUP_COLORS
     colorNames = GROUP_COLOR_NAMES
     profileExample = '{"profile": "프로필 이름"}'
@@ -333,6 +356,42 @@ export class TabKitSettingsComponent {
             return null
         }
         return this.toolbarName.nameFor(terminal, top) || '(Tabby 원래 이름)'
+    }
+
+    copyPresetOf (format: string): string {
+        return !this.copyCustomEditing && this.copyPresets.some(p => p.value === format) ? format : this.customPreset
+    }
+
+    setCopyPreset (value: string): void {
+        this.copyCustomEditing = value === this.customPreset
+        if (!this.copyCustomEditing) {
+            this.tb.copyFormat = value
+        }
+        this.saveToolbar()
+    }
+
+    addCopyRule (): void {
+        const list = this.tb.copyProfileFormats ?? []
+        const used = new Set(list.map(r => r.profileId))
+        const first = this.toolbarProfiles().find(p => !used.has(p.id)) ?? this.toolbarProfiles()[0]
+        this.tb.copyProfileFormats = [...list, { profileId: first.id, name: '' }]
+        this.saveToolbar()
+    }
+
+    removeCopyRule (i: number): void {
+        this.tb.copyProfileFormats = (this.tb.copyProfileFormats ?? []).filter((_, j) => j !== i)
+        this.saveToolbar()
+    }
+
+    /** 지금 터미널 탭에서 우클릭 → 복사로 복사될 글자 */
+    activeCopyPreview (): string | null {
+        const tabs = this.app.tabs.filter(t => typeof (t as any).getAllTabs === 'function')
+        const top = tabs.find(t => t === this.app.activeTab) ?? tabs[0]
+        const terminal = top ? (top as any).getFocusedTab?.() ?? (top as any).getAllTabs()[0] : null
+        if (!top || !terminal?.profile || !['ssh', 'telnet', 'serial'].includes(terminal.profile.type)) {
+            return null
+        }
+        return this.toolbarName.copyTextFor(terminal, top) || null
     }
 
     previewToolbar (): void {

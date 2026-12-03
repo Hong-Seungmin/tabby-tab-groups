@@ -55,6 +55,10 @@ export interface ToolbarConfig {
     format: string
     /** 프로필별 이름 형식 (기본 형식보다 우선) */
     profileNames: ToolbarProfileName[]
+    /** 우클릭 → 복사할 때의 형식 (변수 사용) */
+    copyFormat: string
+    /** 프로필별 복사 형식 (기본 형식보다 우선). name 칸에 형식을 담는다 */
+    copyProfileFormats: ToolbarProfileName[]
 }
 
 export interface TabKitConfig {

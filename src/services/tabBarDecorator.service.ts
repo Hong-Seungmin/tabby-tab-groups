@@ -3,6 +3,7 @@ import { Subject } from 'rxjs'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { OpenGroup } from '../models'
 import { GROUP_STYLE } from '../style'
+import { ConnectionWatchService } from './connectionWatch.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 
 /** Tabby 탭바 DOM 선택자. Tabby 버전이 바뀌면 이 두 곳만 점검한다 */
@@ -42,6 +43,7 @@ export class TabBarDecorator {
         private app: AppService,
         private config: ConfigService,
         private runtime: GroupRuntimeService,
+        private connections: ConnectionWatchService,
         private zone: NgZone,
     ) { }
 
@@ -55,6 +57,7 @@ export class TabBarDecorator {
             return
         }
         this.installed = true
+        this.connections.changed$.subscribe(() => this.queue())
         const style = document.createElement('style')
         style.id = 'tabkit-style'
         style.textContent = GROUP_STYLE
@@ -285,17 +288,26 @@ export class TabBarDecorator {
         const count = this.runtime.groupMembers(group.instanceId).length
         const arrow = group.collapsed ? '▸' : '▾'
         const text = group.collapsed ? `${group.name} (${count})` : group.name
-        if (label.dataset.text !== arrow + text) {
-            label.dataset.text = arrow + text
+        const dead = this.connections.countFor(group.instanceId)
+        const key = `${arrow}${text}|${dead}`
+        if (label.dataset.text !== key) {
+            label.dataset.text = key
             label.textContent = ''
             const a = document.createElement('span')
             a.className = 'tk-arrow'
             a.textContent = arrow
             label.append(a, document.createTextNode(text))
+            if (dead) {
+                const b = document.createElement('span')
+                b.className = 'tk-dead'
+                b.textContent = `⚠${dead}`
+                label.append(b)
+            }
         }
         setStyleVar(label, '--tg-color', group.color)
         setClass(label, 'tk-collapsed', !!group.collapsed)
-        const tip = `${group.name} — 클릭: ${group.collapsed ? '펼치기' : '접기'}, 끌기: 그룹 이동, 우클릭: 메뉴`
+        const deadTip = dead ? ` (끊긴 연결 ${dead}개: 우클릭 → 다시 연결)` : ''
+        const tip = `${group.name}${deadTip} — 클릭: ${group.collapsed ? '펼치기' : '접기'}, 끌기: 그룹 이동, 우클릭: 메뉴`
         if (label.title !== tip) {
             label.title = tip
         }

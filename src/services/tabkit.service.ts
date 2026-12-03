@@ -18,6 +18,7 @@ import { SessionRestoreService } from './sessionRestore.service'
 import { TabBarDecorator } from './tabBarDecorator.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
+import { ConnectionWatchService } from './connectionWatch.service'
 import { ToolbarNameService } from './toolbarName.service'
 
 /** 플러그인 시작점. 각 서비스를 켜고, 테스트 도구용 핸들을 window.__tabkit에 둔다 */
@@ -48,6 +49,7 @@ export class TabKitService {
         private migration: MigrationService,
         public contextMenu: TabKitContextMenuProvider,
         public toolbarName: ToolbarNameService,
+        public connections: ConnectionWatchService,
     ) { }
 
     init (): void {
@@ -63,6 +65,7 @@ export class TabKitService {
         this.labelDrag.install()
         this.exitGuard.install()
         this.toolbarName.install()
+        this.connections.install()
         this.sessionRestore.init(migrated)
         this.hotkeys.hotkey$.subscribe(id => this.onHotkey(id))
         this.app.tabOpened$.subscribe(tab => {

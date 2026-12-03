@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core'
 import { Subscription } from 'rxjs'
-import { AppService, BaseTabComponent, ConfigService, PlatformService, TabRecoveryService } from 'tabby-core'
+import { AppService, BaseTabComponent, ConfigService, NotificationsService, PlatformService, TabRecoveryService } from 'tabby-core'
 import { ToolbarConfig } from '../models'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { TabKitLogService } from './log.service'
@@ -22,6 +22,15 @@ export const TOOLBAR_PRESETS: { value: string, label: string }[] = [
     { value: '{title}', label: '탭 이름' },
     { value: '{name} ({user}@{host})', label: '프로필 이름 (사용자@호스트)' },
     { value: '{title} - {host}', label: '탭 이름 - 호스트' },
+]
+
+/** 우클릭 → 복사 형식 미리 정해 둔 것 */
+export const COPY_PRESETS: { value: string, label: string }[] = [
+    { value: '{host}', label: '호스트 (10.0.0.1)' },
+    { value: '{user}@{host}', label: '사용자@호스트' },
+    { value: '{host}:{port}', label: '호스트:포트' },
+    { value: '{user}@{host}:{port}', label: '사용자@호스트:포트' },
+    { value: 'ssh {user}@{host} -p {port}', label: 'SSH 접속 명령' },
 ]
 
 /**
@@ -65,6 +74,7 @@ export class ToolbarNameService {
         private runtime: GroupRuntimeService,
         private tabRecovery: TabRecoveryService,
         private platform: PlatformService,
+        private notifications: NotificationsService,
         private logger: TabKitLogService,
         private zone: NgZone,
     ) { }
@@ -142,15 +152,39 @@ export class ToolbarNameService {
         if (!template) {
             return ''
         }
+        return this.format(template, this.varsFor(terminal, top))
+    }
+
+    /** 형식에 채울 값: 프로필 연결 정보와 탭·그룹 이름 */
+    varsFor (terminal: any, top: BaseTabComponent): Record<string, string> {
+        const profile = terminal.profile
         const o = profile?.options ?? {}
-        return this.format(template, {
+        return {
             name: profile?.name ?? '',
             title: top.customTitle || top.title || '',
             group: this.runtime.groupOf(top)?.name ?? '',
             user: o.user ?? '',
             host: o.host ?? '',
             port: o.port !== undefined ? String(o.port) : '',
-        })
+        }
+    }
+
+    /** 우클릭 → 복사로 복사할 글자 (프로필별 형식 > 기본 형식) */
+    copyTextFor (terminal: any, top: BaseTabComponent): string {
+        const profile = terminal.profile
+        const rule = profile?.id ? (this.cfg.copyProfileFormats ?? []).find(r => r.profileId === profile.id) : undefined
+        const template = rule?.name || this.cfg.copyFormat || '{host}'
+        return this.format(template, this.varsFor(terminal, top))
+    }
+
+    copy (terminal: any, top: BaseTabComponent): void {
+        const text = this.copyTextFor(terminal, top)
+        if (!text) {
+            return
+        }
+        this.platform.setClipboard({ text })
+        this.logger.log('toolbar-copied', text)
+        this.zone.run(() => this.notifications.info(`복사했습니다: ${text}`))
     }
 
     /** 우클릭으로 정한 이름을 바꾼다. 빈 글자면 지운다(자동 이름으로 돌아감) */
@@ -255,7 +289,7 @@ export class ToolbarNameService {
         toolbar.addEventListener('contextmenu', (e: MouseEvent) => {
             const strong = (e.target as Element | null)?.closest?.('strong')
             const owner = this.owners.get(toolbar)
-            if (!strong || strong.parentElement !== toolbar || !owner || !this.cfg.enabled) {
+            if (!strong || strong.parentElement !== toolbar || !owner) {
                 return
             }
             e.preventDefault()
@@ -266,10 +300,23 @@ export class ToolbarNameService {
 
     showMenu (terminal: any, top: BaseTabComponent, event?: MouseEvent): void {
         const manual = !!terminal[MANUAL_NAME_KEY]
-        this.platform.popupContextMenu([
-            { label: '이름 바꾸기', click: () => this.zone.runOutsideAngular(() => setTimeout(() => this.startEdit(terminal, top))) },
-            { label: '이름 되돌리기', enabled: manual, click: () => this.setManualName(terminal, top, '') },
-        ], event)
+        const items: any[] = []
+        if (this.cfg.enabled) {
+            items.push(
+                { label: '이름 바꾸기', click: () => this.zone.runOutsideAngular(() => setTimeout(() => this.startEdit(terminal, top))) },
+                { label: '이름 되돌리기', enabled: manual, click: () => this.setManualName(terminal, top, '') },
+            )
+        }
+        const copyText = this.copyTextFor(terminal, top)
+        if (copyText) {
+            if (items.length) {
+                items.push({ type: 'separator' })
+            }
+            items.push({ label: `복사: ${copyText.length > 60 ? copyText.slice(0, 57) + '…' : copyText}`, click: () => this.copy(terminal, top) })
+        }
+        if (items.length) {
+            this.platform.popupContextMenu(items, event)
+        }
     }
 
     /** 보이는 이름 자리를 입력칸으로 바꾼다. Enter·포커스 이동 = 적용, Esc = 취소 */
