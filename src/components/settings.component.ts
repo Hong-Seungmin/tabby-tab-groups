@@ -7,6 +7,7 @@ import { GroupStoreService } from '../services/groupStore.service'
 import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
 import { AUTO_GROUP_FIELDS, AutoGroupService, compile } from '../services/autoGroup.service'
+import { WorkspaceService } from '../services/workspace.service'
 import { COPY_PRESETS, TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
@@ -71,6 +72,22 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <span *ngIf="!store.saved.length" class="text-muted">저장된 그룹이 없습니다</span>
             </div>
         </div>
+
+        <h5 class="mt-4">작업 공간</h5>
+        <div class="text-muted mb-2">
+            열린 탭과 그룹 전체를 이름 붙여 저장해 둡니다. 이전 세션 기록과 달리 직접 지울 때까지 남습니다.
+            저장은 툴바의 TabKit 버튼 → "지금 상태를 작업 공간으로 저장…" 또는 명령 팔레트에서, 여는 것은 같은 메뉴나 시작할 때 "물어보기"에서 합니다.
+            열 때는 지금 탭 뒤에 더하고, 이미 열려 있는 그룹은 건너뜁니다.
+        </div>
+        <div *ngIf="!workspaces.list.length" class="text-muted mb-2">저장된 작업 공간이 없습니다.</div>
+        <div class="d-flex align-items-center tk-row mb-1 tk-ws" *ngFor="let w of workspaces.list">
+            <input class="form-control tk-name" [value]="w.name" (change)="workspaces.rename(w.id, $any($event.target).value)" title="이름 (바꾸면 바로 저장)">
+            <span class="text-muted tk-grow tk-small">{{ workspaces.describe(w) }} · {{ w.savedAt | date:'yyyy-MM-dd HH:mm' }} 저장</span>
+            <button class="btn btn-link btn-sm" (click)="workspaces.open(w.id)">열기</button>
+            <button class="btn btn-link btn-sm" (click)="overwriteWorkspace(w.id)" title="지금 열린 탭과 그룹으로 바꿉니다">지금 상태로 덮어쓰기</button>
+            <button class="btn btn-link btn-sm text-danger" (click)="removeWorkspace(w.id)">삭제</button>
+        </div>
+        <button class="btn btn-secondary btn-sm mt-1" (click)="workspaces.saveWithPrompt()" [disabled]="!app.tabs.length">지금 상태를 작업 공간으로 저장</button>
 
         <h5 class="mt-4">이전 세션 기록</h5>
         <div class="text-muted mb-2">
@@ -324,11 +341,12 @@ export class TabKitSettingsComponent {
         public actions: GroupActionsService,
         public transfer: GroupTransferService,
         private runtime: GroupRuntimeService,
-        private app: AppService,
+        public app: AppService,
         private config: ConfigService,
         private sessionRestore: SessionRestoreService,
         private toolbarName: ToolbarNameService,
         private autoGroup: AutoGroupService,
+        public workspaces: WorkspaceService,
     ) {
         this.history = this.sessionRestore.listHistory()
     }
@@ -340,6 +358,30 @@ export class TabKitSettingsComponent {
     /** Tabby 기본 "Restore terminal tabs on app start"가 켜져 있으면 TabKit 시작 동작은 쓰지 않는다 */
     get builtinRestore (): boolean {
         return !!this.config.store.recoverTabs
+    }
+
+    // ------------------------------------------------------- 작업 공간
+
+    async overwriteWorkspace (id: string): Promise<void> {
+        const w = this.workspaces.find(id)
+        const choice = await this.actions.choose(`작업 공간 "${w?.name}"을(를) 지금 상태로 덮어쓸까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: '덮어쓰기', description: `지금 열린 탭 ${this.app.tabs.length}개와 그룹으로 바꿉니다`, result: 'ok' },
+        ])
+        if (choice === 'ok') {
+            await this.workspaces.overwrite(id)
+        }
+    }
+
+    async removeWorkspace (id: string): Promise<void> {
+        const w = this.workspaces.find(id)
+        const choice = await this.actions.choose(`작업 공간 "${w?.name}"을(를) 삭제할까요?`, [
+            { name: '취소', result: 'cancel' },
+            { name: '삭제', description: '열려 있는 탭은 닫히지 않습니다', result: 'ok' },
+        ])
+        if (choice === 'ok') {
+            await this.workspaces.remove(id)
+        }
     }
 
     // ------------------------------------------------------- 자동 그룹 배정

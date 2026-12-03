@@ -11,6 +11,7 @@ export class TabKitConfigProvider extends ConfigProvider {
             startupGroups: [],
             connectOnActivate: true,
             dragGroupByHead: true,
+            workspaces: [],
             autoGroup: {
                 enabled: true,
                 rules: [],

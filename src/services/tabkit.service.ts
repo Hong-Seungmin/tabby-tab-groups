@@ -19,6 +19,7 @@ import { TabBarDecorator } from './tabBarDecorator.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 import { AutoGroupService } from './autoGroup.service'
+import { WorkspaceService } from './workspace.service'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { ToolbarNameService } from './toolbarName.service'
 
@@ -52,6 +53,7 @@ export class TabKitService {
         public toolbarName: ToolbarNameService,
         public connections: ConnectionWatchService,
         public autoGroup: AutoGroupService,
+        public workspaces: WorkspaceService,
     ) { }
 
     init (): void {

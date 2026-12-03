@@ -41,6 +41,14 @@ export interface LastSession {
     activeIndex: number
 }
 
+/** 작업 공간: 이름 붙여 저장한 탭·그룹 전체 */
+export interface Workspace {
+    id: string
+    name: string
+    savedAt: string
+    session: LastSession
+}
+
 /** 터미널 툴바 이름 규칙 (프로필별) */
 export interface ToolbarProfileName {
     profileId: string
@@ -93,4 +101,6 @@ export interface TabKitConfig {
     toolbar: ToolbarConfig
     /** 자동 그룹 배정 */
     autoGroup: AutoGroupConfig
+    /** 작업 공간 */
+    workspaces: Workspace[]
 }
