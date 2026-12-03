@@ -242,7 +242,7 @@ export const en = {
     's.saveOnExit.title': 'Save group state on exit',
     's.saveOnExit.desc': 'On exit, writes the current state of open groups to their saved groups. When off, saved groups keep the state you saved yourself',
     's.connectOnActivate.title': 'Connect on activation',
-    's.connectOnActivate.desc': 'Tabs other than local shells (SSH, Telnet, Serial, RDP, elevated shells, etc.) open as standby tabs and connect and authenticate when you first view them',
+    's.connectOnActivate.desc': 'SSH, Telnet, Serial, RDP, elevated shells and other tabs that are not local shells open as standby tabs and connect and authenticate when you first view them',
     's.dragByHead.title': 'Move groups by their label',
     's.dragByHead.desc': 'Dragging a group label in the tab bar moves the whole group (clicking the label collapses or expands it)',
     's.ag.title': 'Automatic group assignment',
