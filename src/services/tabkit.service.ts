@@ -19,7 +19,6 @@ import { TabBarDecorator } from './tabBarDecorator.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
 import { ToolbarNameService } from './toolbarName.service'
-import { exitThisInstance, isConptyAgentInstance } from '../util'
 
 /** 플러그인 시작점. 각 서비스를 켜고, 테스트 도구용 핸들을 window.__tabkit에 둔다 */
 @Injectable({ providedIn: 'root' })
@@ -56,17 +55,6 @@ export class TabKitService {
             return
         }
         this.initialized = true
-        if (isConptyAgentInstance()) {
-            // Tabby(node-pty)가 로컬 셸을 닫으며 잘못 띄운 인스턴스: 그룹 열기·저장 등 아무것도 하지 않는다.
-            // 설정이 켜져 있으면 빈 창이 남지 않도록 바로 끝낸다
-            this.logger.log('conpty-agent-instance', null)
-            this.config.ready$.toPromise().then(() => {
-                if (this.config.store.tabkit.closeStrayInstance !== false) {
-                    exitThisInstance()
-                }
-            })
-            return
-        }
         // 0.2.0(Tab Groups) 설정·기록을 옮긴다. 세션 복원이 읽기 전에 끝나야 한다
         this.migration.migrateStorage()
         const migrated = this.config.ready$.toPromise().then(() => this.migration.migrateConfig()).catch(e => this.logger.log('migrate-config-failed', String(e)))

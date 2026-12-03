@@ -99,6 +99,19 @@ terminal-toolbar strong.tk-toolbar-name {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+/* 툴바 이름 바로 바꾸기 입력칸 */
+terminal-toolbar input.tk-toolbar-input {
+    font: inherit;
+    font-weight: bold;
+    color: inherit;
+    background: rgba(0, 0, 0, .35);
+    border: 1px solid var(--bs-primary, #4c8bf5);
+    border-radius: 3px;
+    padding: 0 4px;
+    min-width: 160px;
+    max-width: 50%;
+    outline: none;
+}
 
 /* 이름표 레이어 */
 #tabkit-overlay {

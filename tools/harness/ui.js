@@ -22,7 +22,7 @@
     } else if (a.type) {
       await send('Input.insertText', { text: a.type })
     } else if (a.key) {
-      const map = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], PageDown: [34, ''] }
+      const map = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], PageDown: [34, ''], Backspace: [8, ''] }
       const [code, text] = map[a.key] || [0, '']
       const mods = a.mods || 0
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: a.key, code: a.code || a.key, windowsVirtualKeyCode: code, modifiers: mods })
