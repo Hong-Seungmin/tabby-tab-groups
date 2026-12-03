@@ -22,6 +22,7 @@ import { AutoGroupService } from './autoGroup.service'
 import { WorkspaceService } from './workspace.service'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { ToolbarNameService } from './toolbarName.service'
+import { ServerInfoService } from './serverInfo.service'
 
 /** 플러그인 시작점. 각 서비스를 켜고, 테스트 도구용 핸들을 window.__tabkit에 둔다 */
 @Injectable({ providedIn: 'root' })
@@ -51,6 +52,7 @@ export class TabKitService {
         private migration: MigrationService,
         public contextMenu: TabKitContextMenuProvider,
         public toolbarName: ToolbarNameService,
+        public serverInfo: ServerInfoService,
         public connections: ConnectionWatchService,
         public autoGroup: AutoGroupService,
         public workspaces: WorkspaceService,
@@ -69,6 +71,7 @@ export class TabKitService {
         this.labelDrag.install()
         this.exitGuard.install()
         this.toolbarName.install()
+        this.serverInfo.install()
         this.connections.install()
         this.autoGroup.install()
         this.sessionRestore.init(migrated)

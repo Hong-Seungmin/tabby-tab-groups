@@ -67,6 +67,26 @@ export interface ToolbarConfig {
     copyFormat: string
     /** 프로필별 복사 형식 (기본 형식보다 우선). name 칸에 형식을 담는다 */
     copyProfileFormats: ToolbarProfileName[]
+    /** 서버 정보 표시 */
+    info: ServerInfoConfig
+}
+
+/** 툴바 서버 정보 항목: SSH 서버에서 command를 돌려 결과를 label과 함께 보인다 */
+export interface ServerInfoItem {
+    enabled: boolean
+    label: string
+    command: string
+    /** 이 프로필에서만 (빈 글자면 모든 SSH 연결) */
+    profileId: string
+}
+
+export interface ServerInfoConfig {
+    enabled: boolean
+    /** 갱신 주기 (초) */
+    interval: number
+    /** 명령 하나의 시간 제한 (초) */
+    timeout: number
+    items: ServerInfoItem[]
 }
 
 /** 자동 그룹 배정 규칙이 볼 값 */

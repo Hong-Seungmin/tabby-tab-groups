@@ -99,6 +99,50 @@ terminal-toolbar strong.tk-toolbar-name {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+/* 툴바 서버 정보: 이름 뒤에 한 줄로. 넘치면 줄바꿈하지 않고 잘라 끝을 흐리게 한다 (전체 값은 툴팁) */
+terminal-toolbar .content.tk-has-info {
+    min-width: 0;
+}
+terminal-toolbar .content.tk-has-info > strong.me-auto {
+    margin-right: 0 !important;
+    /* 좁아지면 정보가 먼저 줄고, 그다음 이름이 줄어든다. 버튼은 그대로 둔다 */
+    flex: 0 50 auto;
+    min-width: 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+terminal-toolbar .content > .tk-info {
+    display: flex;
+    flex: 0 100000 auto;
+    min-width: 0;
+    margin-right: auto;
+    margin-left: 10px;
+    gap: 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 11px;
+    align-items: center;
+    cursor: default;
+}
+terminal-toolbar .content > .tk-info.tk-overflow {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+terminal-toolbar .tk-info .tk-chip {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: rgba(128, 128, 128, .18);
+    line-height: 18px;
+}
+terminal-toolbar .tk-info .tk-chip b {
+    font-weight: normal;
+    opacity: .65;
+}
+terminal-toolbar .tk-info .tk-chip.tk-err {
+    color: #e0605a;
+}
 /* 툴바 이름 바로 바꾸기 입력칸 */
 terminal-toolbar input.tk-toolbar-input {
     font: inherit;

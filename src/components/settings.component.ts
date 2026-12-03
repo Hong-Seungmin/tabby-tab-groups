@@ -8,6 +8,8 @@ import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
 import { AUTO_GROUP_FIELDS, AutoGroupService, compile } from '../services/autoGroup.service'
 import { WorkspaceService } from '../services/workspace.service'
+import { SERVER_INFO_EXAMPLES } from '../services/serverInfo.service'
+import { ServerInfoConfig } from '../models'
 import { COPY_PRESETS, TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
@@ -267,6 +269,43 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <button class="btn btn-link btn-sm" (click)="removeCopyRule(i)" title="삭제">✕</button>
         </div>
         <button class="btn btn-secondary btn-sm mt-1" (click)="addCopyRule()" [disabled]="!toolbarProfiles().length">프로필 규칙 추가</button>
+
+        <h5 class="mt-4">서버 정보</h5>
+        <div class="d-flex align-items-center mb-2">
+            <div class="me-auto">
+                <div>툴바에 서버 정보 표시</div>
+                <div class="text-muted tk-small">
+                    SSH 서버에서 아래 명령을 돌려 결과를 툴바 이름 뒤에 작게 보입니다. 터미널에는 아무것도 입력하지 않고, 같은 연결에 별도 실행 채널을 열어 돌립니다.
+                    지금 보고 있는 탭만 갱신합니다. 길면 한 줄로 줄이고, 툴바 폭을 넘으면 잘라 흐리게 보입니다. 전체 값은 마우스를 올리면 보입니다.
+                </div>
+            </div>
+            <toggle [(ngModel)]="info.enabled" (ngModelChange)="saveToolbar()"></toggle>
+        </div>
+        <div [class.tk-disabled]="!info.enabled">
+            <div class="d-flex align-items-center tk-row mb-2">
+                <span>갱신 주기</span>
+                <input type="number" min="3" class="form-control tk-num" [(ngModel)]="info.interval" (change)="saveToolbar()" title="초 (최소 3초)"><span class="text-muted">초</span>
+                <span class="ms-3">명령 시간 제한</span>
+                <input type="number" min="1" class="form-control tk-num" [(ngModel)]="info.timeout" (change)="saveToolbar()" title="명령 하나가 이 시간 안에 끝나지 않으면 멈춥니다 (서버에 timeout 명령이 있을 때)"><span class="text-muted">초</span>
+            </div>
+            <div class="d-flex align-items-center tk-row mb-1 tk-info-row" *ngFor="let it of info.items; let i = index">
+                <toggle [(ngModel)]="it.enabled" (ngModelChange)="saveToolbar()" title="이 항목 사용"></toggle>
+                <input class="form-control tk-label-in" [(ngModel)]="it.label" (change)="saveToolbar()" placeholder="이름" title="툴바에 결과 앞에 붙는 짧은 이름">
+                <input class="form-control tk-grow tk-mono" [(ngModel)]="it.command" (change)="saveToolbar()" placeholder="명령 예: uptime -p" title="서버의 /bin/sh에서 돌릴 명령. 파이프·따옴표 그대로 쓸 수 있습니다. 여러 줄 결과는 한 줄로 합칩니다">
+                <select class="form-control tk-info-profile" [(ngModel)]="it.profileId" (ngModelChange)="saveToolbar()" title="이 명령을 돌릴 연결">
+                    <option [ngValue]="''">모든 SSH 연결</option>
+                    <option *ngFor="let p of sshProfiles()" [ngValue]="p.id">{{ p.name }}</option>
+                </select>
+                <button class="btn btn-link btn-sm" (click)="moveInfo(i, -1)" [disabled]="i === 0" title="위로">▲</button>
+                <button class="btn btn-link btn-sm" (click)="moveInfo(i, 1)" [disabled]="i === info.items.length - 1" title="아래로">▼</button>
+                <button class="btn btn-link btn-sm" (click)="removeInfo(i)" title="삭제">✕</button>
+            </div>
+            <div class="d-flex tk-row mt-1">
+                <button class="btn btn-secondary btn-sm" (click)="addInfo()">항목 추가</button>
+                <button class="btn btn-secondary btn-sm" (click)="addInfoExamples()" title="부하, 메모리, 디스크, 가동 시간 (리눅스 기준)">예시 넣기</button>
+            </div>
+            <div class="text-muted tk-small mt-1">명령은 서버에서 그대로 실행됩니다. 오래 걸리거나 서버 상태를 바꾸는 명령은 넣지 마세요.</div>
+        </div>
     </div>
 </div>
     `,
@@ -285,6 +324,9 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-group-name { width: 160px }
         .tk-match { min-width: 70px }
         .tk-profile { width: 260px }
+        .tk-num { width: 80px }
+        .tk-label-in { width: 110px }
+        .tk-info-profile { width: 200px }
         .tk-tab-title { flex: 1 1 200px }
         .tk-tab-color { width: 150px }
         .tk-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }
@@ -497,6 +539,40 @@ export class TabKitSettingsComponent {
         const used = new Set(list.map(r => r.profileId))
         const first = this.toolbarProfiles().find(p => !used.has(p.id)) ?? this.toolbarProfiles()[0]
         this.tb.copyProfileFormats = [...list, { profileId: first.id, name: '' }]
+        this.saveToolbar()
+    }
+
+    // ------------------------------------------------------- 서버 정보
+
+    get info (): ServerInfoConfig {
+        return this.tb.info
+    }
+
+    sshProfiles (): { id: string, name: string }[] {
+        return this.toolbarProfiles().filter(p => p.type === 'ssh')
+    }
+
+    addInfo (): void {
+        this.info.items = [...this.info.items, { enabled: true, label: '', command: '', profileId: '' }]
+        this.saveToolbar()
+    }
+
+    addInfoExamples (): void {
+        const have = new Set(this.info.items.map(i => i.command))
+        this.info.items = [...this.info.items, ...SERVER_INFO_EXAMPLES.filter(e => !have.has(e.command)).map(e => ({ ...e }))]
+        this.saveToolbar()
+    }
+
+    moveInfo (i: number, d: number): void {
+        const list = [...this.info.items]
+        const [x] = list.splice(i, 1)
+        list.splice(i + d, 0, x)
+        this.info.items = list
+        this.saveToolbar()
+    }
+
+    removeInfo (i: number): void {
+        this.info.items = this.info.items.filter((_, j) => j !== i)
         this.saveToolbar()
     }
 
