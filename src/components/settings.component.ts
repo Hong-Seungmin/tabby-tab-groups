@@ -1,11 +1,12 @@
 import { Component } from '@angular/core'
-import { AppService, ConfigService } from 'tabby-core'
-import { GroupTab, SavedGroup, TabKitConfig, ToolbarConfig } from '../models'
+import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
+import { AutoGroupConfig, AutoGroupRule, GroupTab, SavedGroup, TabKitConfig, ToolbarConfig } from '../models'
 import { GroupActionsService } from '../services/groupActions.service'
 import { GroupRuntimeService } from '../services/groupRuntime.service'
 import { GroupStoreService } from '../services/groupStore.service'
 import { GroupTransferService } from '../services/groupTransfer.service'
 import { SessionHistoryEntry, SessionRestoreService } from '../services/sessionRestore.service'
+import { AUTO_GROUP_FIELDS, AutoGroupService, compile } from '../services/autoGroup.service'
 import { COPY_PRESETS, TOOLBAR_PRESETS, TOOLBAR_VARIABLES, ToolbarNameService } from '../services/toolbarName.service'
 import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
@@ -115,6 +116,33 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <div class="description">탭바의 그룹 이름표를 끌면 그룹 전체가 함께 이동합니다 (이름표 클릭은 접기/펼치기)</div>
             </div>
             <toggle [(ngModel)]="cfg.dragGroupByHead" (ngModelChange)="save()"></toggle>
+        </div>
+
+        <h5 class="mt-4">자동 그룹 배정</h5>
+        <div class="form-line">
+            <div class="header">
+                <div class="title">규칙으로 새 탭을 그룹에 넣기</div>
+                <div class="description">그룹 밖에서 새로 연 탭이 규칙에 맞으면 그 이름의 그룹에 넣습니다. 위에서부터 처음 맞는 규칙 하나만 씁니다. 그룹이 열려 있지 않으면 같은 이름의 저장된 그룹 색으로(없으면 새로) 만듭니다. 그룹 열기·세션 복원으로 열린 탭과 분할 pane을 끌어낸 탭에는 쓰지 않습니다</div>
+            </div>
+            <toggle [(ngModel)]="ag.enabled" (ngModelChange)="save()"></toggle>
+        </div>
+        <div [class.tk-disabled]="!ag.enabled">
+            <div class="d-flex align-items-center tk-row mb-1 tk-rule" *ngFor="let r of ag.rules; let i = index">
+                <toggle [(ngModel)]="r.enabled" (ngModelChange)="save()" title="이 규칙 사용"></toggle>
+                <select class="form-control tk-field" [(ngModel)]="r.field" (ngModelChange)="save()" title="무엇을 볼지">
+                    <option *ngFor="let f of autoFields" [ngValue]="f.value">{{ f.label }}</option>
+                </select>
+                <input class="form-control tk-grow tk-mono" [(ngModel)]="r.pattern" (change)="save()" [class.is-invalid]="!patternValid(r.pattern)" placeholder="정규식 예: ^10\.255\." title="정규식 (대소문자 무시). 일부만 맞아도 됩니다. 처음부터 맞추려면 ^, 끝까지는 $">
+                <span class="tk-small">→</span>
+                <input class="form-control tk-group-name" [(ngModel)]="r.group" (change)="save()" [attr.list]="'tk-group-names'" placeholder="그룹 이름">
+                <span class="tk-small text-muted tk-match" [title]="ruleMatchTitle(r)">{{ ruleMatchText(r) }}</span>
+                <button class="btn btn-link btn-sm" [disabled]="i === 0" (click)="moveRule(i, -1)" title="위로 (먼저 확인)">▲</button>
+                <button class="btn btn-link btn-sm" [disabled]="i === ag.rules.length - 1" (click)="moveRule(i, 1)" title="아래로">▼</button>
+                <button class="btn btn-link btn-sm text-danger" (click)="removeRule(i)" title="삭제">✕</button>
+            </div>
+            <datalist id="tk-group-names"><option *ngFor="let g of store.saved" [value]="g.name"></option></datalist>
+            <button class="btn btn-secondary btn-sm mt-1" (click)="addRule()">규칙 추가</button>
+            <div class="tk-small text-muted mt-1">오른쪽 숫자는 지금 열린 탭 중 그 규칙에 맞는 탭 수입니다 (규칙을 시험해 볼 때 쓰세요).</div>
         </div>
 
         <h5 class="mt-4">저장된 그룹</h5>
@@ -236,6 +264,9 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-connect { width: 170px }
         .tk-tabs { padding-left: 24px }
         .tk-preset { width: 240px }
+        .tk-field { width: 150px }
+        .tk-group-name { width: 160px }
+        .tk-match { min-width: 70px }
         .tk-profile { width: 260px }
         .tk-tab-title { flex: 1 1 200px }
         .tk-tab-color { width: 150px }
@@ -278,6 +309,7 @@ export class TabKitSettingsComponent {
     customEditing = false
     formatPlaceholder = '예: {name} - {host}'
     copyPresets = COPY_PRESETS
+    autoFields = AUTO_GROUP_FIELDS
     copyCustomEditing = false
     copyPlaceholder = '예: {user}@{host}'
     colors = GROUP_COLORS
@@ -296,6 +328,7 @@ export class TabKitSettingsComponent {
         private config: ConfigService,
         private sessionRestore: SessionRestoreService,
         private toolbarName: ToolbarNameService,
+        private autoGroup: AutoGroupService,
     ) {
         this.history = this.sessionRestore.listHistory()
     }
@@ -307,6 +340,53 @@ export class TabKitSettingsComponent {
     /** Tabby 기본 "Restore terminal tabs on app start"가 켜져 있으면 TabKit 시작 동작은 쓰지 않는다 */
     get builtinRestore (): boolean {
         return !!this.config.store.recoverTabs
+    }
+
+    // ------------------------------------------------------- 자동 그룹 배정
+
+    get ag (): AutoGroupConfig {
+        return this.cfg.autoGroup
+    }
+
+    patternValid (pattern: string): boolean {
+        return !pattern || !!compile(pattern)
+    }
+
+    addRule (): void {
+        this.ag.rules = [...this.ag.rules, { enabled: true, field: 'host', pattern: '', group: this.store.saved[0]?.name ?? '' }]
+        this.save()
+    }
+
+    removeRule (i: number): void {
+        this.ag.rules = this.ag.rules.filter((_, j) => j !== i)
+        this.save()
+    }
+
+    moveRule (i: number, d: number): void {
+        const list = [...this.ag.rules]
+        const [r] = list.splice(i, 1)
+        list.splice(i + d, 0, r)
+        this.ag.rules = list
+        this.save()
+    }
+
+    private ruleMatches (r: AutoGroupRule): BaseTabComponent[] {
+        return this.app.tabs.filter(t => this.autoGroup.matches({ ...r, enabled: true }, t))
+    }
+
+    ruleMatchText (r: AutoGroupRule): string {
+        if (!this.patternValid(r.pattern)) {
+            return '식 오류'
+        }
+        return r.pattern && r.group ? `맞는 탭 ${this.ruleMatches(r).length}개` : ''
+    }
+
+    ruleMatchTitle (r: AutoGroupRule): string {
+        if (!this.patternValid(r.pattern)) {
+            return '정규식이 올바르지 않습니다'
+        }
+        const names = this.ruleMatches(r).map(t => t.customTitle || t.title)
+        return names.length ? '지금 열린 탭 중 맞는 탭: ' + names.join(', ') : '지금 열린 탭 중 맞는 탭이 없습니다'
     }
 
     // ------------------------------------------------------- 툴바

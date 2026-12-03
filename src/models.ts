@@ -61,6 +61,22 @@ export interface ToolbarConfig {
     copyProfileFormats: ToolbarProfileName[]
 }
 
+/** 자동 그룹 배정 규칙이 볼 값 */
+export type AutoGroupField = 'host' | 'userHost' | 'profile' | 'profileGroup' | 'title'
+
+/** 자동 그룹 배정 규칙: field 값이 pattern(정규식, 대소문자 무시)에 맞으면 group 이름의 그룹에 넣는다 */
+export interface AutoGroupRule {
+    enabled: boolean
+    field: AutoGroupField
+    pattern: string
+    group: string
+}
+
+export interface AutoGroupConfig {
+    enabled: boolean
+    rules: AutoGroupRule[]
+}
+
 export interface TabKitConfig {
     saved: SavedGroup[]
     /** 종료할 때 열린 그룹의 상태를 저장된 그룹에 반영 */
@@ -75,4 +91,6 @@ export interface TabKitConfig {
     dragGroupByHead: boolean
     /** 터미널 툴바 */
     toolbar: ToolbarConfig
+    /** 자동 그룹 배정 */
+    autoGroup: AutoGroupConfig
 }

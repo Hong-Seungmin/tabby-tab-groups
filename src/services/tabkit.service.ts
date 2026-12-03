@@ -18,6 +18,7 @@ import { SessionRestoreService } from './sessionRestore.service'
 import { TabBarDecorator } from './tabBarDecorator.service'
 import { TabOrderService } from './tabOrder.service'
 import { TabSnapshotService } from './tabSnapshot.service'
+import { AutoGroupService } from './autoGroup.service'
 import { ConnectionWatchService } from './connectionWatch.service'
 import { ToolbarNameService } from './toolbarName.service'
 
@@ -50,6 +51,7 @@ export class TabKitService {
         public contextMenu: TabKitContextMenuProvider,
         public toolbarName: ToolbarNameService,
         public connections: ConnectionWatchService,
+        public autoGroup: AutoGroupService,
     ) { }
 
     init (): void {
@@ -66,6 +68,7 @@ export class TabKitService {
         this.exitGuard.install()
         this.toolbarName.install()
         this.connections.install()
+        this.autoGroup.install()
         this.sessionRestore.init(migrated)
         this.hotkeys.hotkey$.subscribe(id => this.onHotkey(id))
         this.app.tabOpened$.subscribe(tab => {

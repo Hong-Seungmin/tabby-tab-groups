@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core'
 import { debounceTime } from 'rxjs/operators'
 import { AppService, ConfigService, NotificationsService, SelectorService } from 'tabby-core'
 import { ConnectMode, LastSession, TabKitConfig } from '../models'
+import { AutoGroupService } from './autoGroup.service'
 import { GroupOpenerService } from './groupOpener.service'
 import { GroupRuntimeService } from './groupRuntime.service'
 import { GroupStoreService } from './groupStore.service'
@@ -55,6 +56,7 @@ export class SessionRestoreService {
         private opener: GroupOpenerService,
         private logger: TabKitLogService,
         private tabOrder: TabOrderService,
+        private autoGroup: AutoGroupService,
     ) { }
 
     private get cfg (): TabKitConfig {
@@ -79,6 +81,7 @@ export class SessionRestoreService {
                 await this.onStartup()
             } finally {
                 this.startupDone = true
+                this.autoGroup.ready = true
             }
         }, 300))
     }
