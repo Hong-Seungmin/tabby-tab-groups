@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-12-03
+
+### 추가
+- **다국어**: 메뉴·알림·설정·툴바 등 모든 글자가 Tabby 언어 설정(Settings → Application → Language)을 따릅니다.
+  - 영어(기본), 한국어, 日本語, 简体中文, 繁體中文, Deutsch, Français, Español, Русский, Português. 그 밖의 언어와 번역이 빠진 글자는 영어로 보입니다.
+  - 언어를 바꾸면 바로 적용됩니다. 단축키 이름만 Tabby를 다시 시작해야 바뀝니다.
+  - 번역 검사(`npm run check:i18n`)를 CI에 추가했습니다.
+- README를 영어(README.md)와 한국어(README.ko.md)로 나눴습니다.
+
 ## 0.6.2 — 2026-12-03
 
 ### 수정

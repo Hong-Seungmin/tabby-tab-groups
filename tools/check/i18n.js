@@ -52,7 +52,10 @@ for (const file of files) {
             continue
         }
         const ref = en[key] ?? en[base]
-        if (placeholders(value) !== placeholders(ref)) {
+        // 복수형 변형은 {count}를 넣거나 뺄 수 있다 (ru·pt의 "one"은 21·0 같은 수도 포함한다)
+        const variant = key.includes('|')
+        const ph = v => variant ? placeholders(v).split(',').filter(x => x && x !== 'count').join(',') : placeholders(v)
+        if (ph(value) !== ph(ref)) {
             fail(`${file}: '${key}' placeholders ${placeholders(value) || '-'} ≠ en ${placeholders(ref) || '-'}`)
         }
         if (tags(value) !== tags(ref)) {

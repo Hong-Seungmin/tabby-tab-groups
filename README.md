@@ -1,113 +1,118 @@
 # TabKit for Tabby
 
-[Tabby](https://tabby.sh) 터미널의 **탭 관리** 플러그인입니다. 현재 제공하는 기능은 아래와 같습니다.
+**English** | [한국어](README.ko.md)
 
-- **탭 그룹**: 탭을 그룹으로 묶고 저장해 두었다가 클릭 한 번으로 엽니다. 그룹마다 이름표·색이 있고, 접고 펼칠 수 있으며, 이름표를 끌어 그룹 전체를 옮깁니다.
-- **세션 복원·작업 공간**: 끄기 전 탭 순서, 이름, 색, 분할 배치, 그룹, 활성 탭을 그대로 다시 엽니다. 이전 세션 기록에서 다시 열 수도 있고, 지금 상태를 이름 붙여 **작업 공간**으로 저장해 둘 수도 있습니다.
-- **자동 그룹 배정**: 새로 연 탭의 호스트·프로필·탭 이름이 정규식에 맞으면 정한 그룹에 넣습니다.
-- **끊긴 연결 표시**: 그룹 이름표에 끊긴 연결 수(⚠)를 보이고, 그룹 단위로 다시 연결하거나 닫습니다.
-- **툴바**: SSH·Telnet·Serial 탭 위쪽 툴바의 이름(`root@10.0.0.1:22` 등)을 바꾸고, 우클릭으로 접속 정보를 복사하고, 서버에서 직접 조회한 정보(부하·메모리 등)를 보여 줍니다.
-- **활성화할 때 연결**: SSH처럼 인증이 필요한 탭은 **그 탭을 처음 열어 볼 때** 연결합니다. 그래서 인증 창이 다른 탭과 섞이지 않습니다.
+A **tab management** plugin for the [Tabby](https://tabby.sh) terminal.
 
-> 대상: Tabby 1.0.234 이상 (데스크톱). 기획·설계 문서: [docs/PLAN.md](docs/PLAN.md)
-> 0.2.0 이하의 이름은 **Tab Groups**(`tabby-tab-groups`)였습니다. TabKit으로 바꿔 설치하면 저장된 그룹·설정·세션 기록·단축키가 자동으로 옮겨집니다. 옛 플러그인 폴더는 지워 주세요 (둘 다 있으면 두 플러그인이 함께 동작합니다).
+- **Tab groups**: group tabs, save them, and reopen them with one click. Each group has a labeled, colored header; groups can be collapsed and expanded, and you can drag the header to move the whole group.
+- **Session restore and workspaces**: reopens tab order, names, colors, split layouts, groups and the active tab exactly as they were. You can also reopen an entry from the previous session history, or save the current state under a name as a **workspace**.
+- **Automatic group assignment**: new tabs whose host, profile or tab name matches a regular expression are put into the group you choose.
+- **Dropped connection indicator**: the group header shows how many connections have dropped (⚠), and you can reconnect or close them per group.
+- **Toolbar**: renames the toolbar shown above SSH, Telnet and Serial tabs (e.g. `root@10.0.0.1:22`), copies connection info with a right-click, and shows info queried directly from the server (load, memory, …).
+- **Connect on activation**: tabs that need authentication, such as SSH, connect **when you first open them**, so authentication prompts don't get mixed up between tabs.
+- **Languages**: follows Tabby's language setting. English (default), 한국어, 日本語, 简体中文, 繁體中文, Deutsch, Français, Español, Русский, Português. Other languages fall back to English.
 
-## 화면
+> Requires Tabby 1.0.234 or later (desktop). Design notes (Korean): [docs/PLAN.md](docs/PLAN.md)
+> Up to 0.2.0 this plugin was called **Tab Groups** (`tabby-tab-groups`). When you install TabKit, saved groups, settings, session history and hotkeys are migrated automatically. Please delete the old plugin folder (if both are installed, both plugins run).
 
-| 펼친 그룹과 접힌 그룹(G2) | 그룹 이름표를 끄는 중 (미리보기) | 설정 → 시작할 때 열 그룹 |
+## Screenshots
+
+| Expanded and collapsed (G2) groups | Dragging a group header (preview) | Settings → Groups to open on startup |
 |---|---|---|
 | ![](docs/screenshot-collapsed.png) | ![](docs/screenshot-group-drag.png) | ![](docs/screenshot-startup-groups.png) |
 
-## 설치
+## Installation
 
-**Tabby 플러그인 관리자** (npm 배포 후): Settings → Plugins에서 `tabkit`을 검색해 설치합니다.
+**Tabby plugin manager**: search for `tabkit` in Settings → Plugins and install it.
 
-**직접 설치**
+**Manual installation**
 1. `npm install --legacy-peer-deps && npm run build`
-2. 이 폴더를 Tabby 플러그인 폴더에 `tabby-tabkit`이라는 이름으로 복사합니다.
-   - 설치형: `%APPDATA%\tabby\plugins\node_modules\tabby-tabkit`
-   - portable: `<Tabby 폴더>\data\plugins\node_modules\tabby-tabkit`
-   - 필요한 것은 `package.json`과 `dist/`뿐입니다.
-3. Tabby를 다시 시작합니다.
+2. Copy this folder into Tabby's plugin folder as `tabby-tabkit`.
+   - Installed: `%APPDATA%\tabby\plugins\node_modules\tabby-tabkit`
+   - Portable: `<Tabby folder>\data\plugins\node_modules\tabby-tabkit`
+   - Only `package.json` and `dist/` are needed.
+3. Restart Tabby.
 
-## 사용법
+## Usage
 
-| 하고 싶은 것 | 방법 |
+| To | Do this |
 |---|---|
-| 그룹 만들기 | 탭 우클릭 → **TabKit → 새 그룹 만들기** |
-| 그룹에 넣기·빼기 | 탭 우클릭 → TabKit → 그룹에 추가 / 이 탭을 그룹에서 빼기, 또는 탭을 같은 그룹 탭 사이로 끌어 넣고 그룹 밖으로 끌어 빼기 |
-| 그룹 상태 저장 | 탭 우클릭 → TabKit → 그룹 상태 저장 (종료 시 자동 저장도 가능) |
-| 그룹 접기/펼치기 | 탭바의 **그룹 이름표 클릭**, 우클릭 메뉴, 단축키 (접으면 이름표만 남습니다) |
-| 그룹 전체 이동 | 그룹 **이름표를 끌기**. 다른 그룹은 덩어리로 비켜서며 놓일 자리를 미리 보여 줍니다(Esc 취소). 탭을 끌면 그 탭만 움직입니다 |
-| 그룹·이전 세션 열기 | 탭 우클릭 → TabKit → 저장된 그룹 열기, 툴바의 TabKit 버튼, 명령 팔레트, 단축키 슬롯 1~9. 지금 탭 뒤에 열리고, 같은 그룹은 하나만 열립니다(이미 열려 있으면 그 그룹으로 이동, 이전 세션에서는 건너뜀) |
-| 작업 공간 | 툴바의 TabKit 버튼 → **지금 상태를 작업 공간으로 저장…**, 같은 메뉴·명령 팔레트·시작할 때 "물어보기"에서 열기. 관리는 설정 → 일반 |
-| 끊긴 연결 다시 연결 | 그룹 이름표의 ⚠N 확인 → 탭 우클릭 → TabKit → **끊긴 연결 N개 다시 연결** (또는 닫기) |
-| 접속 정보 복사 | 툴바의 이름 우클릭 → **복사: …** (형식은 설정 → 툴바) |
-| 그룹 제거 | 탭 우클릭 → TabKit → 그룹 제거 (탭은 그대로 둠). 탭까지 닫으려면 맨 아래 "그룹의 탭 모두 닫기…" (확인 후 닫음) |
-| 관리 | Settings → **TabKit** (일반 / 탭 그룹 / 툴바) |
+| Create a group | Right-click a tab → **TabKit → New group…** |
+| Add or remove tabs | Right-click a tab → TabKit → Add to group / Remove this tab from the group, or drag a tab between tabs of the same group to add it and out of the group to remove it |
+| Save group state | Right-click a tab → TabKit → Save group state (or save automatically on exit) |
+| Collapse / expand a group | **Click the group header** in the tab bar, use the context menu, or a hotkey (only the header stays visible when collapsed) |
+| Move a whole group | **Drag the group header**. Other groups step aside as blocks and the drop position is previewed (Esc cancels). Dragging a tab moves only that tab |
+| Open a group or previous session | Right-click a tab → TabKit → Open saved group, the TabKit button in the toolbar, the command palette, or hotkey slots 1–9. Opens after the current tab; each group opens only once (if it's already open, TabKit switches to it; previous sessions skip it) |
+| Workspaces | TabKit button in the toolbar → **Save current state as workspace…**; open them from the same menu, the command palette, or the "Ask" startup option. Manage them in Settings → General |
+| Reconnect dropped connections | Check ⚠N on the group header → right-click a tab → TabKit → **Reconnect N dropped connections** (or close them) |
+| Copy connection info | Right-click the toolbar name → **Copy: …** (formats in Settings → Toolbar) |
+| Remove a group | Right-click a tab → TabKit → Remove group (keep tabs). To close the tabs too, use "Close all N tabs in the group…" at the bottom (asks first) |
+| Manage | Settings → **TabKit** (General / Tab groups / Toolbar) |
 
-### 설정 (Settings → TabKit)
-**일반**
-- **시작할 때**: 마지막 세션 복원 / 지정한 그룹 열기(토글로 고르고 ⠿를 끌어 여는 순서 지정) / 물어보기 / 아무것도 하지 않음
-  - Tabby 기본 설정 **Restore terminal tabs on app start**(앱 시작 시 터미널 탭 복원)가 켜져 있으면 탭은 Tabby가 복원합니다. 이때 TabKit은 이 동작을 쓰지 않고(비활성화로 표시) 복원된 탭에 그룹(이름·색·접힘)만 다시 지정합니다.
-- **작업 공간**: 열린 탭과 그룹 전체를 이름 붙여 저장합니다. 이전 세션 기록과 달리 직접 지울 때까지 남습니다. 열기·지금 상태로 덮어쓰기·이름 바꾸기·삭제.
-  - 열 때는 지금 탭 뒤에 더하고, 이미 열려 있는 그룹은 건너뜁니다. 저장된 그룹처럼 `config.yaml`에 들어갑니다(비밀번호 제외).
-- **이전 세션 기록**: 종료할 때의 탭 상태를 최근 5개까지 남깁니다. 같은 상태로 다시 종료하면 새로 쌓지 않고 시각만 갱신해 맨 위로 올립니다. 설정에서는 기록을 제거만 하고, 여는 것은 툴바 메뉴나 시작할 때 "물어보기"에서 합니다.
-- **가져오기·내보내기**: 저장된 그룹을 JSON(파일·클립보드)으로 주고받고, 프로필 그룹으로 그룹을 만듭니다.
-- 선택 상자(시작할 때, 연결 방식)는 상자와 각 선택지에 마우스를 올리면 뜻을 툴팁으로 보여 줍니다.
+### Settings (Settings → TabKit)
+**General**
+- **On startup**: restore the last session / open selected groups (toggle them on and drag ⠿ to set the order) / ask / do nothing
+  - If Tabby's own **Restore terminal tabs on app start** is on, Tabby restores the tabs. TabKit then doesn't use this option (it is shown disabled) and only reassigns groups (name, color, collapsed state) to the restored tabs.
+- **Workspaces**: save all open tabs and groups under a name. Unlike the previous session history, workspaces stay until you delete them. Open, overwrite with current state, rename, delete.
+  - Opening adds the tabs after the current tab and skips groups that are already open. Workspaces are stored in `config.yaml` like saved groups (without passwords).
+- **Previous session history**: keeps up to 5 snapshots of the tabs at exit. Exiting again with the same state doesn't add a new entry; it updates the time and moves it to the top. Settings only remove entries; open them from the toolbar menu or the "Ask" startup option.
+- **Import / export**: exchange saved groups as JSON (file or clipboard), and create groups from profile groups.
+- Select boxes (on startup, connection mode) explain each option in a tooltip when you hover the box or an option.
 
-**탭 그룹**
-- 종료 시 그룹 상태 저장, 활성화할 때 연결, 이름표로 그룹 이동
-- 저장된 그룹: 색·이름·즐겨찾기·복제·삭제, ⠿를 끌어 순서(= 단축키 슬롯) 변경
-  - 탭별 이름·색·연결 방식·순서·빼기
-  - 이름·색을 바꾸면 열려 있는 그룹과 탭에도 바로 적용됩니다.
-- **자동 그룹 배정**: 새로 연 탭이 규칙에 맞으면 그 이름의 그룹에 넣습니다.
-  - 규칙마다 볼 값(호스트, 사용자@호스트, 프로필 이름, 프로필 그룹, 탭 이름), 정규식(대소문자 무시, 일부만 맞아도 됨), 그룹 이름을 정합니다. 위에서부터 처음 맞는 규칙 하나만 씁니다.
-  - 그 이름의 그룹이 열려 있으면 거기에 넣고, 없으면 같은 이름의 저장된 그룹이나 새 그룹을 만듭니다.
-  - 시작할 때 복원되는 탭, 그룹을 열 때의 탭, 이미 그룹에 든 탭은 건드리지 않습니다. 잘못된 정규식은 빨간 칸으로 표시하고 무시합니다. 규칙마다 지금 열린 탭 중 맞는 수를 보여 줍니다.
+**Tab groups**
+- Save group state on exit, connect on activation, move groups by their header
+- Saved groups: color, name, favorite, duplicate, delete; drag ⠿ to reorder (= hotkey slots)
+  - Per tab: name, color, connection mode, order, remove
+  - Changing a name or color applies immediately to open groups and tabs.
+- **Automatic group assignment**: a newly opened tab that matches a rule is put into the group with that name.
+  - Each rule sets what to match (host, user@host, profile name, profile group, tab name), a regular expression (case-insensitive, partial match), and the group name. Only the first matching rule from the top is used.
+  - If a group with that name is open, the tab joins it; otherwise TabKit opens the saved group with that name or creates a new one.
+  - Tabs restored on startup, tabs opened with a group, and tabs already in a group are left alone. Invalid expressions are shown in red and ignored. Each rule shows how many open tabs match it.
 
-**툴바**
-- **우클릭으로 바로 바꾸기**: 툴바의 이름을 우클릭 → **이름 바꾸기**를 누르면 그 자리가 입력칸이 됩니다. Enter(또는 다른 곳 클릭)로 적용, Esc로 취소, 비우고 Enter면 자동 이름으로 돌아갑니다. **이름 되돌리기**로도 지울 수 있습니다.
-  - 분할된 pane마다 따로 정합니다. 변수(`{host}` 등)도 쓸 수 있습니다.
-  - 이렇게 바꾼 이름이 가장 우선합니다(우클릭 이름 > 프로필별 이름 > 기본 이름).
-  - 탭 상태가 저장되면(마지막 세션, 그룹 저장, Tabby 내장 탭 복원) 다음 실행에도 유지되고, 저장되지 않으면 그 탭에서만 쓰입니다.
-- 툴바 이름 바꾸기(켜기/끄기). 끄면 우클릭으로 바꾼 이름까지 Tabby 원래 이름으로 돌아갑니다.
-- 기본 이름: Tabby 원래 이름 / 프로필 이름 / 탭 이름 / 프로필 이름 (사용자@호스트) / 탭 이름 - 호스트 / 사용자 지정
-  - 변수: `{name}` 프로필 이름, `{title}` 탭 이름, `{group}` 그룹 이름, `{user}` 사용자, `{host}` 호스트, `{port}` 포트
-- 프로필별 이름: 프로필마다 다른 형식을 정합니다. 기본 이름보다 우선합니다.
-- Tabby 화면 구조를 바꾸지 않고, 원래 이름을 숨긴 뒤 그 자리에 새 이름을 보여 줍니다. 원래 이름은 새 이름에 마우스를 올리면 보입니다.
-- **우클릭 → 복사**: 툴바의 이름 우클릭 메뉴의 "복사"가 클립보드에 넣을 형식입니다. 이름 바꾸기를 꺼도 쓸 수 있습니다.
-  - 기본 형식(`{host}`, `{user}@{host}`, `{host}:{port}`, `{user}@{host}:{port}`, `ssh {user}@{host} -p {port}`, 사용자 지정)과 프로필별 형식.
-- **서버 정보**(기본 꺼짐): SSH 서버에서 직접 정한 명령을 돌려 결과를 툴바 이름 뒤에 작게 보입니다.
-  - 항목마다 이름, 명령(파이프·따옴표 그대로), 적용할 프로필(모든 SSH 연결 또는 한 프로필). "예시 넣기"로 부하·메모리·디스크·가동 시간(리눅스) 명령을 넣을 수 있습니다.
-  - 터미널에는 아무것도 입력하지 않습니다. 이미 연결된 SSH 연결에 별도 실행 채널을 열어 돌립니다(server-stats 플러그인과 같은 방식). 따라서 서버 쪽 셸 기록이나 화면에 남지 않습니다.
-  - **채널 pool**: 서버(사용자@호스트:포트)마다 실행 채널을 하나만 엽니다. 같은 서버에 연결된 터미널이 여러 개여도 채널 하나의 결과를 함께 씁니다. 채널은 서버에서 "명령 실행 → 갱신 주기(기본 15초)만큼 쉼"을 반복하며 결과를 흘려보내므로, 매번 채널을 새로 열지 않습니다.
-  - 보고 있는 탭의 서버만 채널을 엽니다. 안 보이게 된 서버는 30초 뒤 채널을 닫고(마지막 값은 남김), 다시 보면 바로 엽니다. 채널을 연 터미널이 끊기면 같은 서버의 다른 터미널로 옮겨 엽니다.
-  - 명령마다 시간 제한(기본 10초, 서버에 `timeout`이 있을 때)이 있고, 실패·시간 초과는 빨갛게 보입니다.
-  - **연결 유지 시간**(기본 켜짐): 터미널마다 연결된 뒤 지난 시간을 보입니다. 다시 연결하면 새로 셉니다. 항목이 없어도 보입니다.
-  - **끊김 감지**: 연결이 끊기면 "연결 끊김 · N분 전"을, Tabby에는 연결된 것으로 보여도 서버가 정보 요청에 응답하지 않으면 "응답 없음"을 빨갛게 보이고 마지막 값은 흐리게 둡니다. 툴팁에 끊긴 시각과 유지했던 시간이 나옵니다.
-  - 표시는 항상 한 줄입니다. 여러 줄 결과는 ` · `로 합치고 40자에서 자릅니다. 툴바가 좁아지면 정보가 먼저 줄고 그다음 이름이 줄며, 버튼은 그대로입니다. 잘린 끝은 흐리게 보이고, 전체 값은 마우스를 올리면 보입니다.
-  - 명령은 서버에서 그대로 실행되므로, 오래 걸리거나 서버 상태를 바꾸는 명령은 넣지 마세요.
+**Toolbar**
+- **Rename in place**: right-click the toolbar name → **Rename** turns it into an input. Enter (or clicking elsewhere) applies, Esc cancels, and an empty name returns to the automatic name. **Reset name** also clears it.
+  - Each split pane gets its own name. Variables (`{host}`, …) work here too.
+  - A name set this way has the highest priority (right-click name > per-profile name > default name).
+  - It is kept across restarts when the tab state is saved (last session, saved group, Tabby's built-in tab restore); otherwise it applies to that tab only.
+- Rename the toolbar (on/off). When off, every name, including ones set with right-click, goes back to Tabby's original name.
+- Default name: Tabby's original name / profile name / tab name / profile name (user@host) / tab name - host / custom
+  - Variables: `{name}` profile name, `{title}` tab name, `{group}` group name, `{user}` user, `{host}` host, `{port}` port
+- Per-profile names: a different format per profile. Takes priority over the default name.
+- TabKit doesn't change Tabby's layout: it hides the original name and shows the new one in its place. Hover the new name to see the original.
+- **Right-click → Copy**: the formats the "Copy" item of the toolbar name's context menu puts on the clipboard. Works even when renaming is off.
+  - Default formats (`{host}`, `{user}@{host}`, `{host}:{port}`, `{user}@{host}:{port}`, `ssh {user}@{host} -p {port}`, custom) and per-profile formats.
+- **Server info** (off by default): runs commands you define on the SSH server and shows the results in small text after the toolbar name.
+  - Each item has a name, a command (pipes and quotes as is) and the profiles it applies to (all SSH connections or one profile). "Add examples" inserts load, memory, disk and uptime commands (Linux).
+  - Nothing is typed into the terminal. TabKit opens a separate exec channel on the existing SSH connection (the same approach as the server-stats plugin), so nothing appears in the server's shell history or on screen.
+  - **Channel pool**: one exec channel per server (user@host:port). Several terminals connected to the same server share the results of that one channel. The channel loops on the server ("run commands → sleep for the refresh interval (15 s by default)") and streams the results, so it doesn't open a new channel every time.
+  - Only servers of visible tabs open a channel. A server that is no longer visible closes its channel after 30 s (keeping the last values) and reopens it as soon as you look again. If the terminal that opened the channel disconnects, the channel moves to another terminal on the same server.
+  - Each command has a timeout (10 s by default, when the server has `timeout`); failures and timeouts are shown in red.
+  - **Connection uptime** (on by default): how long each terminal has been connected. Restarts on reconnect. Shown even with no items.
+  - **Disconnect detection**: when the connection drops, "Disconnected · N min ago" is shown in red; when Tabby still shows it as connected but the server doesn't answer, "No response". The last values are dimmed. The tooltip shows when it disconnected and how long it had been connected.
+  - The info is always one line: multi-line output is joined with ` · ` and cut at 40 characters. When the toolbar gets narrow, the info shrinks first, then the name; buttons stay. Cut ends are faded; hover to see the full value.
+  - Commands run on the server as is, so don't add slow commands or commands that change server state.
 
-### 단축키
-Settings → Hotkeys에서 "TabKit"을 검색합니다. 기본 키는 비어 있습니다.
-- 메뉴 열기
-- 모든 탭 저장
-- 현재 그룹 저장
-- 현재 그룹 접기/펼치기
-- 1~9번 그룹 열기
+### Hotkeys
+Search for "TabKit" in Settings → Hotkeys. No keys are assigned by default.
+- Open menu
+- Save all tabs as a group
+- Save current group
+- Collapse/expand current group
+- Open group 1–9
 
-### 인증
-- 인증정보가 Tabby(Vault·비밀번호 저장소)에 있으면 자동으로 로그인합니다.
-- 없으면 **그 탭을 활성화할 때** Tabby 인증 창이 뜹니다. 인증 창이 떠 있는 동안에는 탭 전환이 막힙니다. 창 밖을 클릭하면 인증이 취소되고 같은 탭에 다시 뜹니다.
-- 플러그인은 비밀번호를 저장하지 않습니다. 저장 내용과 내보내기 파일에서 `password`·`passphrase` 필드를 제거합니다.
+Hotkey names follow the language Tabby had when it started; restart Tabby after changing the language.
 
-### 가져오기 형식
+### Authentication
+- If the credentials are in Tabby (vault / password storage), TabKit logs in automatically.
+- Otherwise Tabby's authentication prompt appears **when the tab is activated**. While it's open, switching tabs is blocked. Clicking outside cancels it and it appears again on the same tab.
+- The plugin never stores passwords. `password` and `passphrase` fields are removed from saved data and exported files.
+
+### Import format
 ```json
 {
   "groups": [
     {
-      "name": "운영 점검",
+      "name": "Production check",
       "tabs": [
         { "profile": "prod-db-01", "title": "DB", "color": "#e5484d" },
         { "profile": "prod-web-01" }
@@ -117,13 +122,13 @@ Settings → Hotkeys에서 "TabKit"을 검색합니다. 기본 키는 비어 있
 }
 ```
 
-## 하지 않는 것
-- 원격 셸의 실행 상태(실행 중이던 프로그램, 환경변수) 복원: 앱을 끄면 연결이 끊기므로 불가능합니다.
-- 탭이 열린 뒤 명령 자동 입력: 키 입력을 흉내 내면 인증 전 입력, 중복 실행 같은 부작용이 있어 지원하지 않습니다.
-- 분할 탭 안에 인증이 필요한 pane이 여러 개 있으면 인증 창이 차례로 겹쳐 뜹니다. 창마다 `user@host`가 표시됩니다.
+## Not supported
+- Restoring the runtime state of remote shells (running programs, environment variables): closing the app drops the connection, so this isn't possible.
+- Typing commands automatically after a tab opens: simulating keystrokes has side effects (input before authentication, duplicate runs), so it isn't supported.
+- If a split tab contains several panes that need authentication, the prompts appear one after another. Each prompt shows its `user@host`.
 
-## 다른 플러그인 개발자용: 탭 상태 저장 API
-Tabby 복원 토큰 밖에 탭별 상태를 두는 플러그인은 `TabStateContributor`를 구현하면 TabKit이 함께 저장하고 복원합니다.
+## For plugin developers: tab state API
+Plugins that keep per-tab state outside Tabby's recovery token can implement `TabStateContributor`, and TabKit saves and restores it along with the tab.
 ```ts
 import { TabStateContributor } from 'tabby-tabkit'
 
@@ -136,15 +141,19 @@ export class MyContributor extends TabStateContributor {
 // NgModule providers: { provide: TabStateContributor, useClass: MyContributor, multi: true }
 ```
 
-## 개발
+## Translations
+Strings live in `src/i18n/`: `en.ts` is the base and lists every key; each other file translates them (`{placeholders}` and HTML tags must stay the same). Plural forms use `key|one`, `key|few`, `key|many` (chosen with `Intl.PluralRules`); the plain key is the "other" form. Missing keys show in English. `npm run check:i18n` checks every catalog.
+
+## Development
 ```bash
 npm install --legacy-peer-deps
-npm run check        # typecheck + 템플릿 검사 + 빌드
+npm run check        # typecheck + template check + translation check + build
 ```
-- `tools/check/templates.js`: 컴포넌트 템플릿을 미리 파싱합니다. Tabby는 템플릿을 실행 시점에 컴파일하므로 템플릿 오류 하나가 Tabby 시작을 막습니다.
-- `tools/harness/`: 테스트용 Tabby를 **별도 Windows 데스크톱**에서 띄우고(`launch-hidden.ps1`) CDP로만 조작하는 회귀 테스트입니다. 작업 화면과 마우스·키보드를 건드리지 않습니다. 시나리오는 `scenarios/regression-*.js`, 포트는 `TABBY_CDP_PORT`(기본 9334)입니다.
-- `tools/ssh-server/`: 접속·인증 시도를 기록하는 로컬 SSH 서버(127.0.0.1:2222)입니다. 호스트 키는 실행할 때 생성됩니다.
-- 테스트용 Tabby는 사용 중인 Tabby를 복사해 빈 `data/` 폴더로 실행합니다. 설정에 `enableAutomaticUpdates: false`를 넣어야 합니다. 넣지 않으면 종료할 때 대기 중인 업데이트 설치 파일이 실행됩니다.
+- `tools/check/templates.js`: parses component templates ahead of time. Tabby compiles templates at runtime, so a single template error stops Tabby from starting.
+- `tools/check/i18n.js`: checks that every catalog in `src/i18n/` has all English keys and the same placeholders and HTML tags.
+- `tools/harness/`: regression tests that start a test Tabby on a **separate Windows desktop** (`launch-hidden.ps1`) and drive it only through CDP, without touching your screen, mouse or keyboard. Scenarios are in `scenarios/regression-*.js`; the port is `TABBY_CDP_PORT` (9334 by default).
+- `tools/ssh-server/`: a local SSH server (127.0.0.1:2222) that logs connection and authentication attempts. Its host key is generated at startup.
+- The test Tabby is a copy of your Tabby run with an empty `data/` folder. Its config must contain `enableAutomaticUpdates: false`; otherwise a pending update installer runs on exit.
 
-## 라이선스
+## License
 MIT
