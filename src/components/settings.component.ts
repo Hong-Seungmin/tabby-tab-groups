@@ -36,11 +36,11 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <div class="title">시작할 때</div>
                 <div class="description">Tabby를 켤 때 무엇을 열지 정합니다</div>
             </div>
-            <select class="form-control" [(ngModel)]="cfg.startupAction" (ngModelChange)="save()" [disabled]="builtinRestore">
-                <option value="restore">마지막 세션 복원</option>
-                <option value="open-groups">지정한 그룹 열기</option>
-                <option value="ask">물어보기</option>
-                <option value="none">아무것도 하지 않음</option>
+            <select class="form-control" [(ngModel)]="cfg.startupAction" (ngModelChange)="save()" [disabled]="builtinRestore" [title]="help.startup[cfg.startupAction]">
+                <option value="restore" [title]="help.startup.restore">마지막 세션 복원</option>
+                <option value="open-groups" [title]="help.startup['open-groups']">지정한 그룹 열기</option>
+                <option value="ask" [title]="help.startup.ask">물어보기</option>
+                <option value="none" [title]="help.startup.none">아무것도 하지 않음</option>
             </select>
         </div>
         <div class="form-line tk-startup-groups" *ngIf="cfg.startupAction === 'open-groups'" [class.tk-disabled]="builtinRestore">
@@ -81,6 +81,15 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
             <span class="tk-mono">{{ h.savedAt | date:'yyyy-MM-dd HH:mm:ss' }}</span>
             <span class="text-muted tk-grow">{{ h.tabCount }}개 탭 · 그룹 {{ h.groupNames.join(', ') || '없음' }}</span>
             <button class="btn btn-link btn-sm text-danger" (click)="removeHistory(k)">제거</button>
+        </div>
+        <h5 class="mt-4">가져오기 · 내보내기</h5>
+        <div class="text-muted mb-2">저장된 그룹(탭 그룹 탭의 목록)을 JSON으로 주고받습니다. 다른 PC로 옮기거나 백업할 때 씁니다. 비밀번호는 들어가지 않습니다. 직접 작성할 때는 탭마다 <code>{{ profileExample }}</code>만 적어도 됩니다.</div>
+        <div class="d-flex tk-row mb-2">
+            <button class="btn btn-secondary btn-sm" (click)="transfer.exportToFile()">파일로 내보내기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.copyToClipboard()">클립보드로 복사</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromFile()">파일에서 가져오기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromClipboard()">클립보드에서 가져오기</button>
+            <button class="btn btn-secondary btn-sm" (click)="transfer.createFromProfileGroup()">프로필 그룹으로 만들기</button>
         </div>
     </div>
 
@@ -123,9 +132,9 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                     </select>
                     <input class="form-control tk-name" [value]="g.name" (change)="renameGroup(g, $any($event.target).value)">
                     <button class="btn btn-link" [class.text-warning]="g.favorite" (click)="patch(g, { favorite: !g.favorite })" title="즐겨찾기">{{ g.favorite ? '★' : '☆' }}</button>
-                    <select class="form-control tk-mode" [ngModel]="g.openMode || 'append'" (ngModelChange)="patch(g, { openMode: $event })" title="열기 방식">
-                        <option value="append">추가해서 열기</option>
-                        <option value="replace">교체해서 열기</option>
+                    <select class="form-control tk-mode" [ngModel]="g.openMode || 'append'" (ngModelChange)="patch(g, { openMode: $event })" [title]="'열기 방식: ' + help.openMode[g.openMode || 'append']">
+                        <option value="append" [title]="help.openMode.append">추가해서 열기</option>
+                        <option value="replace" [title]="help.openMode.replace">교체해서 열기</option>
                     </select>
                     <span class="text-muted tk-small">{{ g.tabs.length }}개 탭{{ isOpen(g) ? ' · 열려 있음' : '' }}</span>
                     <button class="btn btn-link btn-sm" (click)="expanded[g.id] = !expanded[g.id]">{{ expanded[g.id] ? '접기' : '탭 편집' }}</button>
@@ -142,9 +151,9 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                             <option *ngIf="t.token.tabColor && !colors.includes(t.token.tabColor)" [value]="t.token.tabColor" [style.color]="t.token.tabColor">● 사용자 지정</option>
                         </select>
                         <span class="text-muted tk-small">{{ describe(t) }}</span>
-                        <select class="form-control tk-connect" [ngModel]="t.connect" (ngModelChange)="patchTab(g, j, { connect: $event })" [disabled]="!needsConnect(t)">
-                            <option value="on-activate">활성화할 때 연결</option>
-                            <option value="immediate">바로 열기</option>
+                        <select class="form-control tk-connect" [ngModel]="t.connect" (ngModelChange)="patchTab(g, j, { connect: $event })" [disabled]="!needsConnect(t)" [title]="connectTitle(t)">
+                            <option value="on-activate" [title]="help.connect['on-activate']">활성화할 때 연결</option>
+                            <option value="immediate" [title]="help.connect.immediate">바로 열기</option>
                         </select>
                         <button class="btn btn-link btn-sm" [disabled]="j === 0" (click)="moveTab(g, j, -1)">▲</button>
                         <button class="btn btn-link btn-sm" [disabled]="j === g.tabs.length - 1" (click)="moveTab(g, j, 1)">▼</button>
@@ -156,15 +165,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 
         </div>
 
-        <h5 class="mt-4">가져오기 · 내보내기</h5>
-        <div class="text-muted mb-2">저장된 그룹을 JSON으로 주고받습니다. 비밀번호는 들어가지 않습니다. 직접 작성할 때는 탭마다 <code>{{ profileExample }}</code>만 적어도 됩니다.</div>
-        <div class="d-flex tk-row mb-2">
-            <button class="btn btn-secondary btn-sm" (click)="transfer.exportToFile()">파일로 내보내기</button>
-            <button class="btn btn-secondary btn-sm" (click)="transfer.copyToClipboard()">클립보드로 복사</button>
-            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromFile()">파일에서 가져오기</button>
-            <button class="btn btn-secondary btn-sm" (click)="transfer.importFromClipboard()">클립보드에서 가져오기</button>
-            <button class="btn btn-secondary btn-sm" (click)="transfer.createFromProfileGroup()">프로필 그룹으로 만들기</button>
-        </div>
     </div>
 
     <!-- ============================== 툴바 ============================== -->
@@ -243,6 +243,23 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
 })
 export class TabKitSettingsComponent {
     section: 'general' | 'groups' | 'toolbar' = 'general'
+    /** 선택지 설명. 선택 상자와 각 선택지에 마우스를 올리면 툴팁으로 보인다 */
+    help = {
+        startup: {
+            restore: '지난번 종료할 때 열려 있던 탭과 그룹(이름·색·접힘)을 그대로 다시 엽니다.',
+            'open-groups': '아래 "시작할 때 열 그룹"에서 켠 저장된 그룹을 위에서부터 차례로 엽니다.',
+            ask: 'Tabby를 켤 때마다 마지막 세션 / 저장된 그룹 / 빈 상태 중에서 고르는 창을 띄웁니다.',
+            none: 'TabKit은 아무 탭도 열지 않습니다. Tabby 기본 동작대로 시작합니다.',
+        } as Record<string, string>,
+        openMode: {
+            append: '지금 열린 탭은 그대로 두고, 이 그룹의 탭을 탭바 끝에 더해서 엽니다.',
+            replace: '지금 열린 탭을 모두 닫고 이 그룹의 탭만 엽니다. 실행 중인 작업이 있는 탭은 Tabby가 닫기 전에 확인합니다.',
+        } as Record<string, string>,
+        connect: {
+            'on-activate': '그룹을 열 때는 연결하지 않고 대기 탭으로 둡니다. 그 탭을 처음 클릭해 볼 때 연결·인증합니다. 서버가 많은 그룹을 열 때 접속과 비밀번호 창이 한꺼번에 몰리지 않습니다.',
+            immediate: '그룹을 열 때 이 탭도 바로 연결합니다.',
+        } as Record<string, string>,
+    }
     toolbarVars = TOOLBAR_VARIABLES.map(v => ({ ...v, token: '{' + v.key + '}' }))
     presets = TOOLBAR_PRESETS
     customPreset = '__custom__'
@@ -334,6 +351,15 @@ export class TabKitSettingsComponent {
     saveToolbar (): void {
         this.config.save()
         this.toolbarName.queue()
+    }
+
+    /** 탭별 연결 방식 상자의 툴팁 */
+    connectTitle (t: GroupTab): string {
+        if (!this.needsConnect(t)) {
+            return '로컬 셸 탭은 연결 과정이 없어 항상 바로 열립니다.'
+        }
+        const text = '연결 방식: ' + this.help.connect[t.connect]
+        return this.cfg.connectOnActivate ? text : text + ' (지금은 위의 "활성화할 때 연결"이 꺼져 있어 모든 탭이 바로 열립니다)'
     }
 
     trackById (_: number, g: SavedGroup): string {
