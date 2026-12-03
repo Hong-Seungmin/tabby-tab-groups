@@ -9,7 +9,7 @@ const items = [
   { enabled: true, label: '김', command: "printf '%060d' 0", profileId: '' },
   { enabled: true, label: '다른프로필', command: 'echo SHOULD-NOT-SHOW', profileId: 'no-such-profile' },
 ]
-const info = { eval: "const s=window.__tabkit; return s.app.tabs[0].getAllTabs().map(t => { const c=t.element.nativeElement.querySelector('terminal-toolbar > .content'); const b=c.querySelector(':scope > .tk-info'); return b ? { chips: [...b.children].map(x => x.className.replace('tk-chip','').trim() + '|' + x.innerText), overflow: b.classList.contains('tk-overflow'), barHeight: Math.round(c.getBoundingClientRect().height), boxHeight: Math.round(b.getBoundingClientRect().height), boxW: b.clientWidth, scrollW: b.scrollWidth, title: b.title.split('\\n').slice(0, 8) } : 'none' })" }
+const info = { eval: "const s=window.__tabkit; return s.app.tabs[0].getAllTabs().map(t => { const c=t.element.nativeElement.querySelector('terminal-toolbar > .content'); const b=c.querySelector(':scope > .tk-info'); return b ? { chips: [...b.children].map(x => x.className.replace('tk-chip','').trim() + '|' + x.innerText), overflow: b.classList.contains('tk-overflow'), barHeight: Math.round(c.getBoundingClientRect().height), boxHeight: Math.round(b.getBoundingClientRect().height), boxW: b.clientWidth, scrollW: b.scrollWidth, title: (s.serverInfo.tips.get(b) ?? '').split('\\n').slice(0, 8) } : 'none' })" }
 const screen = { eval: "const s=window.__tabkit; const t=s.app.tabs[0].getAllTabs()[0]; const buf=t.frontend?.xterm?.buffer?.active; if (!buf) return 'no buffer'; const out=[]; for (let i=0;i<buf.length;i++){ const l=buf.getLine(i)?.translateToString(true); if (l && l.trim()) out.push(l) } return out.slice(-6)" }
 module.exports = [
   { key: 'Escape' }, { wait: 400 },

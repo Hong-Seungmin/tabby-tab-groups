@@ -143,6 +143,22 @@ terminal-toolbar .tk-info .tk-chip b {
 terminal-toolbar .tk-info .tk-chip.tk-err {
     color: #e0605a;
 }
+/* 서버 정보 툴팁 (값이 바뀌어도 닫히지 않도록 직접 띄운다) */
+.tk-info-tip {
+    position: fixed;
+    z-index: 10000;
+    pointer-events: none;
+    white-space: pre;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 6px 9px;
+    border-radius: 4px;
+    background: rgba(20, 20, 24, .96);
+    color: #ddd;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, .4);
+    max-width: 80vw;
+    overflow: hidden;
+}
 terminal-toolbar .tk-info .tk-chip.tk-state {
     background: rgba(224, 96, 90, .18);
     font-weight: bold;
