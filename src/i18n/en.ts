@@ -284,7 +284,7 @@ export const en = {
     's.connect.globalOff': 'the "Connect on activation" option above is currently off, so every tab opens immediately',
     's.tb.intro': 'Changes the name shown in the toolbar above SSH, Telnet and Serial tabs (the bar that appears when you hover). It does not affect the terminal content or the connection.',
     's.tb.intro2': 'You can also rename it in place with <b>right-click → Rename</b> on the toolbar name. A name set this way takes priority, and it is kept for the next launch when the tab state is saved (session or group save). Otherwise it applies only to that tab.',
-    's.tb.enable': 'Rename the toolbar',
+    's.tb.enable': 'Custom toolbar names',
     's.tb.enableDesc': 'When off, every name, including ones set with right-click, goes back to Tabby\'s original name (e.g. root@10.0.0.1:22)',
     's.tb.defaultName': 'Default name',
     's.tb.vars': 'Available variables:',

@@ -308,7 +308,7 @@ import { formatTime } from '../services/sessionRestore.service'
 `,
     styles: [`
         .tk-row { gap: 6px; flex-wrap: wrap }
-        .tk-grow { flex: 1 1 auto }
+        .tk-grow { flex: 1 1 100px; width: auto; min-width: 80px }
         .tk-small { font-size: 12px }
         .tk-mono { font-family: monospace }
         .tk-slot { width: 18px; text-align: center; font-weight: bold; opacity: .7 }
@@ -317,13 +317,14 @@ import { formatTime } from '../services/sessionRestore.service'
         .tk-connect { width: 170px }
         .tk-tabs { padding-left: 24px }
         .tk-preset { width: 240px }
-        .tk-field { width: 150px }
-        .tk-group-name { width: 160px }
+        .tk-field { width: 120px }
+        .tk-group-name { width: 120px }
+        .tk-rule .btn, .tk-info-row .btn { padding-left: 4px; padding-right: 4px }
         .tk-match { min-width: 70px }
         .tk-profile { width: 260px }
         .tk-num { width: 80px }
-        .tk-label-in { width: 110px }
-        .tk-info-profile { width: 200px }
+        .tk-label-in { width: 100px }
+        .tk-info-profile { width: 170px }
         .tk-tab-title { flex: 1 1 200px }
         .tk-tab-color { width: 150px }
         .tk-swatch { width: 10px; height: 24px; border-radius: 2px; border: 1px solid rgba(128,128,128,.4) }

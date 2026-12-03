@@ -38,7 +38,8 @@ export class GroupActionsService {
 
     /** 툴바 버튼·단축키로 여는 빠른 선택 창: 그룹 열기 / 이전 세션 열기 (저장은 우클릭 메뉴·명령 팔레트에서) */
     async showMenu (): Promise<void> {
-        const options: SelectorOption<void>[] = this.sortedSaved().map(s => {
+        // Tabby 선택 창은 weight가 같으면 이름순으로 다시 정렬하므로, 즐겨찾기·최근 사용 순서를 weight로 고정한다
+        const options: SelectorOption<void>[] = this.sortedSaved().map((s, i) => {
             const slot = this.store.saved.indexOf(s) + 1
             const open = !!this.opener.findOpen(s.id)
             return {
@@ -50,7 +51,7 @@ export class GroupActionsService {
                 ].filter(Boolean).join(' · '),
                 group: t('menu.openGroup'),
                 color: s.color,
-                weight: -10,
+                weight: -1000 + i,
                 callback: () => this.open(s.id),
             }
         })
