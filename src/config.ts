@@ -26,6 +26,7 @@ export class TabKitConfigProvider extends ConfigProvider {
                     enabled: false,
                     interval: 15,
                     timeout: 10,
+                    showUptime: true,
                     items: [],
                 },
             },

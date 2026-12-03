@@ -1,14 +1,21 @@
 import { Injectable, NgZone } from '@angular/core'
 import { AppService, BaseTabComponent, ConfigService } from 'tabby-core'
 import { ServerInfoConfig, ServerInfoItem } from '../models'
+import { ConnectionWatchService } from './connectionWatch.service'
 import { TabKitLogService } from './log.service'
 
 /** 툴바 칩 하나에 보일 최대 글자 수 (전체 값은 툴팁) */
 const CHIP_MAX = 40
 /** 명령 하나의 출력에서 읽을 최대 바이트 */
 const OUTPUT_MAX = 2000
-/** 확인 주기 (설정한 갱신 주기와 별개로, 갱신할 때가 됐는지 살피는 간격) */
+/** 상태를 살피는 주기 */
 const TICK_MS = 1000
+/** 보이는 탭에서 빠진 서버의 채널을 이만큼 더 두었다가 닫는다 (탭을 오갈 때 다시 열지 않도록) */
+const IDLE_CLOSE_MS = 30_000
+/** 채널을 열지 못했거나 응답이 멈췄을 때 다시 시도하기까지 */
+const RETRY_MS = 15_000
+/** 응답 멈춤 판정에 더하는 여유 */
+const STALL_GRACE_MS = 15_000
 
 /** 예시 항목 (리눅스 기준) */
 export const SERVER_INFO_EXAMPLES: ServerInfoItem[] = [
@@ -18,27 +25,66 @@ export const SERVER_INFO_EXAMPLES: ServerInfoItem[] = [
     { enabled: true, label: '가동', command: 'uptime -p', profileId: '' },
 ]
 
-interface PaneState {
-    lastRun: number
-    running: boolean
-    /** 항목 순서대로 결과. error면 명령 실패 */
-    results: { label: string, value: string, error: boolean }[]
+interface ItemResult {
+    value: string
+    error: boolean
+}
+
+/** pane마다 연결된 시각·끊긴 시각 */
+interface PaneLife {
+    openedAt: number | null
+    closedAt: number | null
+}
+
+type PoolStatus = 'starting' | 'ok' | 'stalled' | 'error'
+
+/**
+ * 서버(user@host:port)마다 하나인 실행 채널.
+ * 같은 서버에 연결된 pane이 여럿이어도 채널은 하나이고, 결과를 함께 쓴다.
+ * 채널은 서버에서 "명령 실행 → 갱신 주기만큼 쉼"을 반복하는 스크립트를 계속 돌리며 결과를 흘려보낸다 (매번 채널을 새로 열지 않는다).
+ */
+interface PoolEntry {
+    key: string
+    /** 채널을 연 pane (그 pane의 SSH 연결 위에 채널이 있다) */
+    host: any | null
+    channel: any | null
+    subs: any[]
+    /** 지금 돌리는 설정 (바뀌면 채널을 다시 연다) */
+    signature: string
+    /** 돌리는 항목 = 설정의 항목 번호 */
+    itemIdx: number[]
+    results: Map<number, ItemResult>
+    buffer: string
+    status: PoolStatus
+    message: string
+    startedAt: number
+    lastData: number
+    lastUpdate: number
+    retryAt: number
+    /** 보이는 탭에서 빠진 시각 (null이면 보이는 중) */
+    idleSince: number | null
 }
 
 /**
  * 툴바 서버 정보: 사용자가 정한 명령을 SSH 서버에서 실행해 결과를 툴바에 작게 보여 준다.
  * - 터미널에는 아무것도 입력하지 않는다. 이미 연결된 SSH 연결에 별도 실행 채널(exec)을 열어 돌린다 (server-stats 플러그인과 같은 방식).
- * - 지금 보고 있는 탭(분할이면 그 안의 모든 SSH pane)만 정한 주기로 갱신한다. 안 보이는 탭에는 명령을 보내지 않는다.
+ * - 채널은 서버마다 하나(pool). 같은 서버에 연결된 터미널이 여러 개여도 채널 하나의 결과를 함께 쓴다.
+ * - 보고 있는 탭의 서버만 채널을 열고, 안 보이게 된 서버는 잠시 뒤 닫는다.
+ * - pane마다 연결 유지 시간을 보이고, 연결이 끊기거나 서버 응답이 멈추면 바로 표시한다.
  * - 결과가 길거나 여러 줄이면 한 줄로 합쳐 줄이고, 툴바 폭을 넘으면 잘라 흐리게 보인다. 전체 값은 마우스를 올리면 보인다.
  */
 @Injectable({ providedIn: 'root' })
 export class ServerInfoService {
+    /** 서버별 채널 (테스트·진단용으로 공개) */
+    readonly pool = new Map<string, PoolEntry>()
     private installed = false
-    private states = new WeakMap<any, PaneState>()
+    private wasEnabled = false
+    private life = new WeakMap<any, PaneLife>()
 
     constructor (
         private app: AppService,
         private config: ConfigService,
+        private connections: ConnectionWatchService,
         private logger: TabKitLogService,
         private zone: NgZone,
     ) { }
@@ -53,19 +99,40 @@ export class ServerInfoService {
         }
         this.installed = true
         this.zone.runOutsideAngular(() => setInterval(() => this.tick(), TICK_MS))
-        this.app.activeTabChange$.subscribe(() => this.zone.runOutsideAngular(() => setTimeout(() => this.tick(), 300)))
-        this.config.changed$.subscribe(() => this.zone.runOutsideAngular(() => setTimeout(() => this.refreshAll(true), 100)))
+        this.app.activeTabChange$.subscribe(() => this.zone.runOutsideAngular(() => setTimeout(() => this.tick(), 200)))
+        this.config.changed$.subscribe(() => this.zone.runOutsideAngular(() => setTimeout(() => this.tick(), 100)))
     }
 
-    /** 실행 채널을 열 수 있는 SSH pane인지 */
+    // ------------------------------------------------------------------ pane 정보
+
+    private isSsh (pane: any): boolean {
+        return pane?.profile?.type === 'ssh' && 'session' in pane
+    }
+
     private sshClientOf (pane: any): any {
         const client = pane?.session?.ssh?.ssh
         return pane?.session?.open && typeof client?.openSessionChannel === 'function' ? client : null
     }
 
-    itemsFor (pane: any): ServerInfoItem[] {
+    /** 같은 서버를 가리키는 열쇠: 사용자@호스트:포트 */
+    keyOf (pane: any): string | null {
+        const o = pane?.profile?.options
+        if (!this.isSsh(pane) || !o?.host) {
+            return null
+        }
+        return `${o.user ?? ''}@${o.host}:${o.port ?? 22}`
+    }
+
+    /** 이 pane에 보일 항목의 설정 번호 */
+    itemIdxFor (pane: any): number[] {
         const id = pane?.profile?.id
-        return (this.cfg?.items ?? []).filter(i => i.enabled && i.command?.trim() && (!i.profileId || i.profileId === id))
+        const out: number[] = []
+        ;(this.cfg?.items ?? []).forEach((i, n) => {
+            if (i.enabled && i.command?.trim() && (!i.profileId || i.profileId === id)) {
+                out.push(n)
+            }
+        })
+        return out
     }
 
     private panesOf (tab: BaseTabComponent | null): any[] {
@@ -75,74 +142,250 @@ export class ServerInfoService {
         return typeof (tab as any).getAllTabs === 'function' ? (tab as any).getAllTabs() : [tab]
     }
 
-    private tick (): void {
-        if (!this.cfg?.enabled) {
-            return
+    /** 연결된 시각을 기록한다. 다시 연결되면 새로 센다 */
+    private trackLife (pane: any): PaneLife {
+        let l = this.life.get(pane)
+        if (!l) {
+            l = { openedAt: null, closedAt: null }
+            this.life.set(pane, l)
         }
-        const interval = Math.max(3, this.cfg.interval || 15) * 1000
-        for (const pane of this.panesOf(this.app.activeTab)) {
-            // 창·분할 크기가 바뀌어도 잘림 표시가 맞도록 매번 다시 잰다
-            const box: HTMLElement | null = pane?.element?.nativeElement?.querySelector?.('terminal-toolbar .tk-info')
-            box?.classList.toggle('tk-overflow', box.scrollWidth > box.clientWidth + 1)
-            const st = this.states.get(pane)
-            if (st?.running || (st && Date.now() - st.lastRun < interval)) {
-                continue
+        if (pane.session?.open) {
+            if (l.openedAt === null || l.closedAt !== null) {
+                l.openedAt = Date.now()
+                l.closedAt = null
             }
-            this.refresh(pane)
+        } else if (l.openedAt !== null && l.closedAt === null) {
+            l.closedAt = Date.now()
+            this.logger.log('server-info-disconnected', this.keyOf(pane))
         }
+        return l
     }
 
-    /** 설정이 바뀌면 화면을 다시 그리고(끄면 지운다), 보고 있는 탭은 바로 다시 조회한다 */
-    private refreshAll (force: boolean): void {
-        for (const tab of this.app.tabs) {
-            for (const pane of this.panesOf(tab)) {
-                if (!this.cfg?.enabled || !this.itemsFor(pane).length) {
-                    this.render(pane, null)
-                } else if (force && tab === this.app.activeTab) {
-                    const st = this.states.get(pane)
-                    if (st) {
-                        st.lastRun = 0
-                    }
+    // ------------------------------------------------------------------ 주기 작업
+
+    private tick (): void {
+        const all = this.app.tabs.flatMap(t => this.panesOf(t)).filter(p => this.isSsh(p))
+        for (const p of all) {
+            this.trackLife(p)
+        }
+        const visible = this.panesOf(this.app.activeTab).filter(p => this.isSsh(p))
+        if (!this.cfg?.enabled) {
+            if (this.wasEnabled) {
+                this.wasEnabled = false
+                this.closeAll('disabled')
+                for (const p of this.app.tabs.flatMap(t => this.panesOf(t))) {
+                    this.render(p)
                 }
             }
-        }
-        this.tick()
-    }
-
-    async refresh (pane: any): Promise<void> {
-        const client = this.sshClientOf(pane)
-        const items = this.itemsFor(pane)
-        if (!client || !items.length) {
-            this.render(pane, null)
             return
         }
-        const st: PaneState = this.states.get(pane) ?? { lastRun: 0, running: false, results: [] }
-        this.states.set(pane, st)
-        st.running = true
-        st.lastRun = Date.now()
-        const timeout = Math.max(1, this.cfg.timeout || 10)
-        try {
-            const out = await exec(client, buildScript(items, timeout), (timeout * items.length + 5) * 1000)
-            st.results = parseOutput(out, items)
-        } catch (e: any) {
-            st.results = [{ label: '서버 정보', value: String(e?.message ?? e), error: true }]
-            this.logger.log('server-info-failed', String(e?.message ?? e))
-        } finally {
-            st.running = false
-            st.lastRun = Date.now()
+        this.wasEnabled = true
+        const now = Date.now()
+        // 서버별로 돌릴 항목 = 그 서버에 연결된 pane들이 보일 항목의 합
+        const wanted = new Map<string, Set<number>>()
+        for (const p of all) {
+            const key = this.keyOf(p)
+            if (!key || !p.session?.open) {
+                continue
+            }
+            const idx = this.itemIdxFor(p)
+            if (!idx.length) {
+                continue
+            }
+            const set = wanted.get(key) ?? new Set<number>()
+            idx.forEach(i => set.add(i))
+            wanted.set(key, set)
         }
-        this.render(pane, st)
+        const visibleKeys = new Set(visible.filter(p => p.session?.open).map(p => this.keyOf(p)).filter(k => k && wanted.has(k)) as string[])
+
+        for (const key of visibleKeys) {
+            const idx = [...wanted.get(key)!].sort((a, b) => a - b)
+            this.ensure(key, idx, all, now)
+        }
+        for (const e of [...this.pool.values()]) {
+            if (visibleKeys.has(e.key)) {
+                e.idleSince = null
+                continue
+            }
+            e.idleSince ??= now
+            // 연결이 모두 사라졌거나 오래 안 보이면 닫는다 (결과는 남겨 다시 보일 때 바로 보인다)
+            if (e.channel && !e.host?.session?.open) {
+                this.close(e, 'host-disconnected')
+            }
+            if (!wanted.has(e.key)) {
+                this.close(e, 'no-connection')
+                this.pool.delete(e.key)
+            } else if (e.channel && now - e.idleSince > IDLE_CLOSE_MS) {
+                this.close(e, 'idle')
+            }
+        }
+        for (const p of visible) {
+            this.render(p)
+        }
     }
 
-    /** 툴바 이름 뒤에 결과 칩을 그린다. state가 null이면 지운다 */
-    render (pane: any, state: PaneState | null): void {
+    /** 서버의 채널이 돌고 있게 한다: 없으면 열고, 설정이 바뀌었거나 연 pane이 끊겼거나 응답이 멈췄으면 다시 연다 */
+    private ensure (key: string, idx: number[], all: any[], now: number): void {
+        const signature = JSON.stringify({ idx, items: idx.map(i => this.cfg.items[i].command), interval: this.interval, timeout: this.timeout })
+        let e = this.pool.get(key)
+        if (!e) {
+            e = {
+                key, host: null, channel: null, subs: [], signature: '', itemIdx: idx, results: new Map(),
+                buffer: '', status: 'starting', message: '', startedAt: 0, lastData: 0, lastUpdate: 0, retryAt: 0, idleSince: null,
+            }
+            this.pool.set(key, e)
+        }
+        if (e.channel && e.signature !== signature) {
+            this.close(e, 'config-changed')
+        }
+        if (e.channel && !e.host?.session?.open) {
+            this.close(e, 'host-disconnected')
+            e.retryAt = 0
+        }
+        if (e.channel && now - Math.max(e.lastData, e.startedAt) > this.stallMs(idx.length)) {
+            if (e.status !== 'stalled') {
+                this.logger.log('server-info-stalled', key)
+            }
+            e.status = 'stalled'
+            e.message = '서버 응답 없음'
+            this.close(e, 'stalled', true)
+            e.retryAt = now + RETRY_MS
+        }
+        if (!e.channel && now >= e.retryAt) {
+            // 보고 있는 탭의 pane을 먼저, 없으면 같은 서버에 연결된 다른 pane 위에 연다
+            const visible = new Set(this.panesOf(this.app.activeTab))
+            const candidates = all.filter(p => this.keyOf(p) === key && this.sshClientOf(p))
+            const host = candidates.find(p => visible.has(p)) ?? candidates[0]
+            if (host) {
+                e.signature = signature
+                e.itemIdx = idx
+                this.start(e, host)
+            }
+        }
+    }
+
+    private get interval (): number {
+        return Math.max(3, this.cfg.interval || 15)
+    }
+
+    private get timeout (): number {
+        return Math.max(1, this.cfg.timeout || 10)
+    }
+
+    private stallMs (count: number): number {
+        return (this.interval + this.timeout * count) * 1000 + STALL_GRACE_MS
+    }
+
+    private async start (e: PoolEntry, host: any): Promise<void> {
+        const client = this.sshClientOf(host)
+        e.host = host
+        e.status = e.results.size ? e.status : 'starting'
+        e.startedAt = Date.now()
+        e.buffer = ''
+        const marker = {} // 이 시작 시도를 가리킨다 (그 사이 닫혔으면 버린다)
+        e.channel = marker
+        try {
+            const channel = await client.activateChannel(await client.openSessionChannel())
+            if (e.channel !== marker) {
+                try {
+                    channel.close?.()
+                } catch { }
+                return
+            }
+            e.channel = channel
+            const decoder = new TextDecoder('utf-8')
+            e.subs.push(channel.data$?.subscribe((d: Uint8Array) => {
+                e.lastData = Date.now()
+                e.buffer += decoder.decode(d, { stream: true })
+                this.consume(e)
+            }))
+            e.subs.push(channel.closed$?.subscribe(() => {
+                if (e.channel === channel) {
+                    this.logger.log('server-info-channel-closed', e.key)
+                    this.close(e, 'remote-closed', true)
+                    e.retryAt = Date.now() + 2000
+                }
+            }))
+            const run = channel.requestExec ?? channel.exec
+            if (typeof run !== 'function') {
+                throw new Error('이 SSH 연결은 명령 실행을 지원하지 않습니다')
+            }
+            await run.call(channel, wrap(buildLoop(e.itemIdx.map(i => this.cfg.items[i]), e.itemIdx, this.interval, this.timeout)))
+            this.logger.log('server-info-channel-open', { key: e.key, items: e.itemIdx.length })
+        } catch (err: any) {
+            if (e.channel) {
+                this.close(e, 'open-failed', true)
+            }
+            e.status = 'error'
+            e.message = String(err?.message ?? err)
+            e.retryAt = Date.now() + RETRY_MS
+            this.logger.log('server-info-failed', { key: e.key, error: e.message })
+        }
+    }
+
+    /** 흘러온 출력에서 끝난 회차를 꺼내 결과로 바꾼다 */
+    private consume (e: PoolEntry): void {
+        let end = e.buffer.indexOf('__TK_END__')
+        while (end >= 0) {
+            const block = e.buffer.slice(0, end)
+            e.buffer = e.buffer.slice(end + '__TK_END__'.length)
+            const begin = block.lastIndexOf('__TK_BEGIN__')
+            if (begin >= 0) {
+                parseBlock(block.slice(begin), e.itemIdx, e.results)
+                e.status = 'ok'
+                e.message = ''
+                e.lastUpdate = Date.now()
+            }
+            end = e.buffer.indexOf('__TK_END__')
+        }
+        if (e.buffer.length > 200_000) {
+            e.buffer = e.buffer.slice(-50_000)
+        }
+        this.zone.runOutsideAngular(() => setTimeout(() => {
+            for (const p of this.panesOf(this.app.activeTab)) {
+                if (this.keyOf(p) === e.key) {
+                    this.render(p)
+                }
+            }
+        }))
+    }
+
+    private close (e: PoolEntry, reason: string, keepStatus = false): void {
+        const ch = e.channel
+        e.subs.forEach(s => s?.unsubscribe?.())
+        e.subs = []
+        e.channel = null
+        e.host = null
+        if (!keepStatus && e.status === 'ok') {
+            e.status = 'starting'
+        }
+        try {
+            ch?.close?.()
+        } catch { }
+        if (ch) {
+            this.logger.log('server-info-channel-close', { key: e.key, reason })
+        }
+    }
+
+    private closeAll (reason: string): void {
+        for (const e of this.pool.values()) {
+            this.close(e, reason)
+        }
+        this.pool.clear()
+    }
+
+    // ------------------------------------------------------------------ 그리기
+
+    /** pane 하나의 툴바에 칩을 그린다 */
+    render (pane: any): void {
         const bar: HTMLElement | null = pane?.element?.nativeElement?.querySelector?.('terminal-toolbar')
         const content = (bar?.querySelector(':scope > .content') ?? bar) as HTMLElement | null
         if (!content) {
             return
         }
+        const chips = this.cfg?.enabled && this.isSsh(pane) ? this.chipsFor(pane) : null
         let box = content.querySelector<HTMLElement>(':scope > .tk-info')
-        if (!state || !state.results.length) {
+        if (!chips?.list.length) {
             box?.remove()
             content.classList.remove('tk-has-info')
             return
@@ -157,23 +400,70 @@ export class ServerInfoService {
         if (after && after.nextElementSibling !== box) {
             after.after(box)
         }
-        const key = JSON.stringify(state.results)
+        const key = JSON.stringify(chips.list)
         if (box.dataset.key !== key) {
             box.dataset.key = key
             box.textContent = ''
-            for (const r of state.results) {
+            for (const c of chips.list) {
                 const chip = document.createElement('span')
-                chip.className = 'tk-chip' + (r.error ? ' tk-err' : '')
-                const b = document.createElement('b')
-                b.textContent = r.label
-                chip.append(b, document.createTextNode(' ' + shorten(r.value)))
+                chip.className = 'tk-chip' + (c.cls ? ' ' + c.cls : '')
+                if (c.label) {
+                    const b = document.createElement('b')
+                    b.textContent = c.label
+                    chip.append(b, document.createTextNode(' '))
+                }
+                chip.append(document.createTextNode(shorten(c.value)))
                 box.append(chip)
             }
-            box.title = state.results.map(r => `${r.label}: ${r.value}`).join('\n') + `\n(갱신: ${new Date(state.lastRun).toLocaleTimeString()})`
         }
+        box.title = chips.tooltip
         content.classList.add('tk-has-info')
         // 폭을 넘으면 끝을 흐리게 해서 잘렸다는 것을 보인다
         box.classList.toggle('tk-overflow', box.scrollWidth > box.clientWidth + 1)
+    }
+
+    private chipsFor (pane: any): { list: { label: string, value: string, cls: string }[], tooltip: string } {
+        const list: { label: string, value: string, cls: string }[] = []
+        const tip: string[] = []
+        const life = this.trackLife(pane)
+        const key = this.keyOf(pane)
+        const now = Date.now()
+        const down = life.closedAt !== null || this.connections.isDisconnected(pane)
+        const e = key ? this.pool.get(key) : undefined
+        const stalled = !down && e?.status === 'stalled'
+
+        // 연결 상태와 유지 시간
+        if (down) {
+            const since = life.closedAt ?? now
+            list.push({ label: '', value: `연결 끊김 · ${duration(now - since)} 전`, cls: 'tk-err tk-state' })
+            tip.push(`연결 끊김: ${clock(since)}${life.openedAt ? ` (유지 ${duration(since - life.openedAt)})` : ''}`)
+        } else if (stalled) {
+            list.push({ label: '', value: `응답 없음 · ${duration(now - (e!.lastData || e!.startedAt))}`, cls: 'tk-err tk-state' })
+            tip.push('서버가 정보 요청에 응답하지 않습니다. 연결이 실제로는 끊겼을 수 있습니다.')
+        }
+        if (!down && this.cfg.showUptime !== false && life.openedAt) {
+            list.push({ label: '연결', value: duration(now - life.openedAt), cls: 'tk-uptime' })
+            tip.push(`연결 유지: ${duration(now - life.openedAt)} (${clock(life.openedAt)}부터)`)
+        }
+
+        // 항목 결과 (끊겼거나 응답이 없으면 마지막 값을 흐리게)
+        const stale = down || stalled
+        const idx = this.itemIdxFor(pane)
+        for (const i of idx) {
+            const item = this.cfg.items[i]
+            const r = e?.results.get(i)
+            const value = r ? r.value : (e?.status === 'error' ? '오류' : '…')
+            list.push({ label: item.label, value, cls: [r?.error || (!r && e?.status === 'error') ? 'tk-err' : '', stale ? 'tk-stale' : ''].filter(Boolean).join(' ') })
+            tip.push(`${item.label}: ${r ? r.value : value}`)
+        }
+        if (e && idx.length) {
+            if (e.status === 'error') {
+                tip.push(`서버 정보 오류: ${e.message}`)
+            }
+            const sharing = this.app.tabs.flatMap(t => this.panesOf(t)).filter(p => this.keyOf(p) === key && p.session?.open).length
+            tip.push(`${e.lastUpdate ? `갱신: ${clock(e.lastUpdate)} · ` : ''}${key} 서버 정보 채널 1개${sharing > 1 ? `를 터미널 ${sharing}개가 함께 씀` : ''}${e.channel ? '' : ' (쉬는 중)'}`)
+        }
+        return { list, tooltip: tip.join('\n') }
     }
 }
 
@@ -183,17 +473,41 @@ function shorten (value: string): string {
     return one.length > CHIP_MAX ? one.slice(0, CHIP_MAX - 1) + '…' : one
 }
 
+function duration (ms: number): string {
+    const s = Math.max(0, Math.floor(ms / 1000))
+    if (s < 60) {
+        return `${s}초`
+    }
+    const m = Math.floor(s / 60)
+    if (m < 60) {
+        return `${m}분`
+    }
+    const h = Math.floor(m / 60)
+    if (h < 24) {
+        return `${h}시간 ${m % 60}분`
+    }
+    return `${Math.floor(h / 24)}일 ${h % 24}시간`
+}
+
+function clock (t: number): string {
+    return new Date(t).toLocaleTimeString()
+}
+
 /**
- * 항목마다 표시줄을 찍고 명령을 돌리는 셸 스크립트.
+ * 서버에서 계속 도는 스크립트: 회차마다 BEGIN → 항목별 결과 → END를 찍고 갱신 주기만큼 쉰다.
  * 명령은 heredoc으로 넘겨 따옴표를 건드리지 않고, 서버에 timeout이 있으면 항목마다 시간 제한을 건다.
  * 출력은 변수에 받아 종료 코드를 그대로 남긴다 (124 = 시간 초과).
+ * 채널이 닫히면 출력이 실패해(SIGPIPE) 스스로 끝난다.
  */
-function buildScript (items: ServerInfoItem[], timeout: number): string {
+function buildLoop (items: ServerInfoItem[], idx: number[], interval: number, timeout: number): string {
     const parts = [
         'export LC_ALL=C PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"',
         `if command -v timeout >/dev/null 2>&1; then __tk_t="timeout ${timeout}"; else __tk_t=""; fi`,
+        'while :; do',
+        `printf '\\n__TK_BEGIN__\\n' || exit 0`,
     ]
-    items.forEach((item, i) => {
+    items.forEach((item, n) => {
+        const i = idx[n]
         const eof = `__TK_EOF_${i}__`
         parts.push(
             `printf '\\n__TK_ITEM_${i}__\\n'`,
@@ -206,68 +520,32 @@ function buildScript (items: ServerInfoItem[], timeout: number): string {
             `printf '\\n__TK_CODE_${i}__%s\\n' "$__tk_code"`,
         )
     })
-    parts.push(`printf '\\n__TK_END__\\n'`)
+    parts.push(`printf '\\n__TK_END__\\n' || exit 0`, `sleep ${interval}`, 'done')
     return parts.join('\n')
 }
 
-function parseOutput (out: string, items: ServerInfoItem[]): PaneState['results'] {
-    return items.map((item, i) => {
+function parseBlock (out: string, idx: number[], results: Map<number, ItemResult>): void {
+    for (const i of idx) {
         const start = out.indexOf(`__TK_ITEM_${i}__`)
         const end = out.indexOf(`__TK_CODE_${i}__`)
         if (start < 0 || end < 0) {
-            return { label: item.label, value: '결과 없음', error: true }
+            results.set(i, { value: '결과 없음', error: true })
+            continue
         }
         const value = out.slice(start + `__TK_ITEM_${i}__`.length, end).trim()
         const code = parseInt(out.slice(end + `__TK_CODE_${i}__`.length), 10) || 0
         if (code === 124) {
-            return { label: item.label, value: '시간 초과', error: true }
+            results.set(i, { value: '시간 초과', error: true })
+            continue
         }
         // 실패해도 출력이 있으면 보여 준다 (예: grep이 못 찾음). 출력이 없으면 종료 코드를 보인다
-        return { label: item.label, value: value || (code ? `실패 (${code})` : '-'), error: code !== 0 }
-    })
+        results.set(i, { value: value || (code ? `실패 (${code})` : '-'), error: code !== 0 })
+    }
 }
 
-/** 연결된 SSH 클라이언트에 실행 채널을 열어 명령을 돌리고 표준 출력을 돌려준다 */
-async function exec (client: any, script: string, timeoutMs: number): Promise<string> {
-    // 어떤 셸·따옴표 규칙에서도 깨지지 않도록 스크립트를 8진수 이스케이프로 넘겨 /bin/sh가 풀어 실행하게 한다
+/** 어떤 셸·따옴표 규칙에서도 깨지지 않도록 스크립트를 8진수 이스케이프로 넘겨 /bin/sh가 풀어 실행하게 한다 */
+function wrap (script: string): string {
     const bytes = new TextEncoder().encode(script)
     const escaped = Array.from(bytes, b => '\\0' + b.toString(8).padStart(3, '0')).join('')
-    const command = `/bin/sh -c 'eval "$(printf %b "${escaped}")"'`
-    const channel = await client.activateChannel(await client.openSessionChannel())
-    return new Promise<string>((resolve, reject) => {
-        let buffer = ''
-        let done = false
-        const decoder = new TextDecoder('utf-8')
-        const subs: any[] = []
-        const finish = (error?: Error) => {
-            if (done) {
-                return
-            }
-            done = true
-            clearTimeout(timer)
-            subs.forEach(s => s.unsubscribe?.())
-            try {
-                channel.close?.()
-            } catch { }
-            if (error && !buffer.includes('__TK_END__')) {
-                reject(error)
-            } else {
-                resolve(buffer)
-            }
-        }
-        const timer = setTimeout(() => finish(new Error('시간 초과')), timeoutMs)
-        subs.push(channel.data$?.subscribe((d: Uint8Array) => {
-            buffer += decoder.decode(d, { stream: true })
-            if (buffer.includes('__TK_END__')) {
-                finish()
-            }
-        }))
-        subs.push(channel.closed$?.subscribe(() => setTimeout(() => finish(new Error('채널이 닫혔습니다')), 100)))
-        const run = channel.requestExec ?? channel.exec
-        if (typeof run !== 'function') {
-            finish(new Error('이 SSH 연결은 명령 실행을 지원하지 않습니다'))
-            return
-        }
-        Promise.resolve(run.call(channel, command)).catch((e: any) => finish(e instanceof Error ? e : new Error(String(e))))
-    })
+    return `/bin/sh -c 'eval "$(printf %b "${escaped}")"'`
 }

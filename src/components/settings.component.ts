@@ -288,6 +288,17 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                 <span class="ms-3">명령 시간 제한</span>
                 <input type="number" min="1" class="form-control tk-num" [(ngModel)]="info.timeout" (change)="saveToolbar()" title="명령 하나가 이 시간 안에 끝나지 않으면 멈춥니다 (서버에 timeout 명령이 있을 때)"><span class="text-muted">초</span>
             </div>
+            <div class="d-flex align-items-center mb-2">
+                <div class="me-auto">
+                    <div>연결 유지 시간 표시</div>
+                    <div class="text-muted tk-small">이 터미널이 연결된 뒤 지난 시간입니다. 다시 연결하면 새로 셉니다. 항목이 없어도 보입니다.</div>
+                </div>
+                <toggle [(ngModel)]="info.showUptime" (ngModelChange)="saveToolbar()"></toggle>
+            </div>
+            <div class="text-muted tk-small mb-2">
+                연결이 끊기면 "연결 끊김"을, 연결은 살아 있는 것처럼 보여도 서버가 응답하지 않으면 "응답 없음"을 빨갛게 보이고 마지막 값은 흐리게 둡니다.
+                같은 서버(사용자@호스트:포트)에 연결된 터미널이 여러 개여도 서버 정보 채널은 하나만 열어 결과를 함께 씁니다.
+            </div>
             <div class="d-flex align-items-center tk-row mb-1 tk-info-row" *ngFor="let it of info.items; let i = index">
                 <toggle [(ngModel)]="it.enabled" (ngModelChange)="saveToolbar()" title="이 항목 사용"></toggle>
                 <input class="form-control tk-label-in" [(ngModel)]="it.label" (change)="saveToolbar()" placeholder="이름" title="툴바에 결과 앞에 붙는 짧은 이름">

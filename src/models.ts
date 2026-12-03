@@ -86,6 +86,8 @@ export interface ServerInfoConfig {
     interval: number
     /** 명령 하나의 시간 제한 (초) */
     timeout: number
+    /** 연결 유지 시간 표시 */
+    showUptime: boolean
     items: ServerInfoItem[]
 }
 
