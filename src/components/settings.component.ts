@@ -132,10 +132,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
                     </select>
                     <input class="form-control tk-name" [value]="g.name" (change)="renameGroup(g, $any($event.target).value)">
                     <button class="btn btn-link" [class.text-warning]="g.favorite" (click)="patch(g, { favorite: !g.favorite })" title="즐겨찾기">{{ g.favorite ? '★' : '☆' }}</button>
-                    <select class="form-control tk-mode" [ngModel]="g.openMode || 'append'" (ngModelChange)="patch(g, { openMode: $event })" [title]="'열기 방식: ' + help.openMode[g.openMode || 'append']">
-                        <option value="append" [title]="help.openMode.append">추가해서 열기</option>
-                        <option value="replace" [title]="help.openMode.replace">교체해서 열기</option>
-                    </select>
                     <span class="text-muted tk-small">{{ g.tabs.length }}개 탭{{ isOpen(g) ? ' · 열려 있음' : '' }}</span>
                     <button class="btn btn-link btn-sm" (click)="expanded[g.id] = !expanded[g.id]">{{ expanded[g.id] ? '접기' : '탭 편집' }}</button>
                     <button class="btn btn-link btn-sm" (click)="duplicate(g)">복제</button>
@@ -217,7 +213,6 @@ import { GROUP_COLOR_NAMES, GROUP_COLORS, needsStandby, uid } from '../util'
         .tk-slot { width: 18px; text-align: center; font-weight: bold; opacity: .7 }
         .tk-color { width: 120px }
         .tk-name { flex: 1 1 180px; min-width: 140px }
-        .tk-mode { width: 150px }
         .tk-connect { width: 170px }
         .tk-tabs { padding-left: 24px }
         .tk-preset { width: 240px }
@@ -250,10 +245,6 @@ export class TabKitSettingsComponent {
             'open-groups': '아래 "시작할 때 열 그룹"에서 켠 저장된 그룹을 위에서부터 차례로 엽니다.',
             ask: 'Tabby를 켤 때마다 마지막 세션 / 저장된 그룹 / 빈 상태 중에서 고르는 창을 띄웁니다.',
             none: 'TabKit은 아무 탭도 열지 않습니다. Tabby 기본 동작대로 시작합니다.',
-        } as Record<string, string>,
-        openMode: {
-            append: '지금 열린 탭은 그대로 두고, 이 그룹의 탭을 탭바 끝에 더해서 엽니다.',
-            replace: '지금 열린 탭을 모두 닫고 이 그룹의 탭만 엽니다. 실행 중인 작업이 있는 탭은 Tabby가 닫기 전에 확인합니다.',
         } as Record<string, string>,
         connect: {
             'on-activate': '그룹을 열 때는 연결하지 않고 대기 탭으로 둡니다. 그 탭을 처음 클릭해 볼 때 연결·인증합니다. 서버가 많은 그룹을 열 때 접속과 비밀번호 창이 한꺼번에 몰리지 않습니다.',

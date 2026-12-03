@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core'
 import { ConfigService, NotificationsService, PlatformService, ProfilesService, SelectorService } from 'tabby-core'
-import { ConnectMode, GroupTab, OpenMode, SavedGroup } from '../models'
+import { ConnectMode, GroupTab, SavedGroup } from '../models'
 import { GROUP_COLORS, needsStandby, stripSecrets, tokenForProfile, uid } from '../util'
 import { GroupStoreService } from './groupStore.service'
 
@@ -23,7 +23,6 @@ interface ImportTab {
 interface ImportGroup {
     name: string
     color?: string
-    openMode?: OpenMode
     favorite?: boolean
     activeIndex?: number
     tabs: ImportTab[]
@@ -52,7 +51,6 @@ export class GroupTransferService {
             .map(g => stripSecrets({
                 name: g.name,
                 color: g.color,
-                openMode: g.openMode ?? 'append',
                 favorite: !!g.favorite,
                 activeIndex: g.activeIndex,
                 tabs: g.tabs,
@@ -125,7 +123,6 @@ export class GroupTransferService {
                 id: uid(),
                 name,
                 color: g.color ?? GROUP_COLORS[(this.store.saved.length + added.length) % GROUP_COLORS.length],
-                openMode: g.openMode === 'replace' ? 'replace' : 'append',
                 favorite: !!g.favorite,
                 activeIndex: Math.min(Math.max(g.activeIndex ?? 0, 0), Math.max(tabs.length - 1, 0)),
                 tabs,
@@ -200,7 +197,6 @@ export class GroupTransferService {
             id: uid(),
             name,
             color: GROUP_COLORS[this.store.saved.length % GROUP_COLORS.length],
-            openMode: 'append',
             activeIndex: 0,
             tabs: picked.profiles.map((p: any) => ({
                 token: tokenForProfile(JSON.parse(JSON.stringify(p))),

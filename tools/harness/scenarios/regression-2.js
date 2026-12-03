@@ -2,7 +2,7 @@
 // 사전 조건: 테스트용 Tabby가 별도 데스크톱에서 CDP 포트로 실행 중 (SSH 서버 불필요)
 const c = require('../common')
 const st = { eval: "const s=window.__tabkit; return s.app.tabs.map(t => (t===s.app.activeTab?'*':'') + (t.customTitle||t.title).slice(-8) + '<' + (s.groupOf(t)?.name ?? '-') + '>')" }
-const saved = { eval: "const s=window.__tabkit; return s.cfg.saved.map(g => g.name + ':' + g.tabs.length + (g.openMode ? ':' + g.openMode : '') + (g.lastUsedAt ? ':used' : ''))" }
+const saved = { eval: "const s=window.__tabkit; return s.cfg.saved.map(g => g.name + ':' + g.tabs.length + (g.lastUsedAt ? ':used' : ''))" }
 const plus = { click: { js: "[...document.querySelectorAll('button.btn-tab-bar')][0]" } }
 const menuItems = { eval: "return [...document.querySelectorAll('ngb-modal-window .list-group-item')].map(e => e.innerText.replace(/\\s+/g, ' ').trim())" }
 module.exports = [
@@ -23,9 +23,9 @@ module.exports = [
   { eval: "return 'STEP close all, open slot 1 via hotkey handler'" },
   c.resetTabs,
   { eval: "const s=window.__tabkit; await s.zone.run(() => s.actions.openSlot(1)); document.body.click(); await new Promise(r=>setTimeout(r,1500)); return 'slot1 opened'" }, st, saved,
-  { eval: "return 'STEP replace mode: mark dev (2) as replace and open it'" },
-  { eval: "const s=window.__tabkit; const g=s.cfg.saved[1]; await s.store.update(g.id, { openMode: 'replace' }); await s.zone.run(() => s.actions.open(g.id)); document.body.click(); await new Promise(r=>setTimeout(r,2000)); return 'opened replace'" },
-  { modals: 1 }, st,
+  { eval: "return 'STEP open dev (2): appended after current tabs, nothing closed'" },
+  { eval: "const s=window.__tabkit; const g=s.cfg.saved[1]; await s.zone.run(() => s.actions.open(g.id)); document.body.click(); await new Promise(r=>setTimeout(r,2000)); return 'opened'" },
+  st,
   { eval: "return 'STEP commands provider'" },
   { eval: "const s=window.__tabkit; const cmds = await s.commands.provide({}); return cmds.map(c => c.label)" },
 ]

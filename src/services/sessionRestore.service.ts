@@ -107,7 +107,7 @@ export class SessionRestoreService {
     private async openStartupGroups (): Promise<void> {
         for (const id of this.cfg.startupGroups ?? []) {
             if (this.store.find(id)) {
-                await this.opener.openGroup(id, 'append')
+                await this.opener.openGroup(id)
             }
         }
     }
@@ -194,7 +194,7 @@ export class SessionRestoreService {
                 description: `${s.tabs.length}개 탭`,
                 group: '그룹 열기',
                 color: s.color,
-                callback: () => this.opener.openGroup(s.id, 'append'),
+                callback: () => this.opener.openGroup(s.id),
             })
         }
         this.listHistory().forEach((h, k) => {
@@ -316,19 +316,40 @@ export class SessionRestoreService {
 
     private async openSession (session: LastSession): Promise<void> {
         const idMap = new Map<string, string>()
+        // 같은 그룹은 동시에 하나만: 이미 열려 있는 그룹(저장된 그룹은 id, 저장 안 된 그룹은 이름으로 비교)은 그 탭까지 건너뛴다
+        const skipped = new Set<string>()
+        const skippedNames: string[] = []
         for (const g of session.groups) {
             const saved = g.savedGroupId ? this.store.find(g.savedGroupId) : undefined
+            const name = saved?.name ?? g.name
+            const openAlready = saved
+                ? this.opener.findOpen(saved.id)
+                : [...this.runtime.groups.values()].find(o => !o.savedGroupId && o.name === name && this.runtime.groupMembers(o.instanceId).length > 0)
+            if (openAlready) {
+                skipped.add(g.instanceId)
+                skippedNames.push(name)
+                continue
+            }
             const group = this.runtime.createGroup(null, saved?.name ?? g.name, saved?.color ?? g.color)
             group.savedGroupId = saved ? saved.id : null
             group.collapsed = !!g.collapsed
             idMap.set(g.instanceId, group.instanceId)
         }
-        const opened = await this.opener.openItems(session.tabs.map(t => ({
+        const tabs = session.tabs.filter(t => !t.group || !skipped.has(t.group))
+        if (skippedNames.length) {
+            this.notifications.info(`TabKit: 이미 열려 있는 그룹은 다시 열지 않았습니다 (${skippedNames.join(', ')})`)
+            this.logger.log('session-groups-skipped', skippedNames)
+        }
+        if (!tabs.length) {
+            return
+        }
+        const opened = await this.opener.openItems(tabs.map(t => ({
             token: t.token,
             connect: 'on-activate' as ConnectMode,
             group: t.group ? idMap.get(t.group) ?? null : null,
         })))
-        this.opener.activateAfterOpen(opened, session.activeIndex)
-        this.logger.log('last-session-restored', { tabs: opened.length, groups: session.groups.length })
+        const active = session.tabs[session.activeIndex]
+        this.opener.activateAfterOpen(opened, Math.max(tabs.indexOf(active), 0))
+        this.logger.log('last-session-restored', { tabs: opened.length, groups: session.groups.length - skippedNames.length })
     }
 }
